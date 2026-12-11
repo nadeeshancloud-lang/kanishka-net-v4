@@ -2,7 +2,7 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {cmd}=require('../utils/messages');
-const {UserError,json}=require('../utils/ui');
+const {UserError,json,choiceHint}=require('../utils/ui');
 const {job,run}=require('../utils/jobs');
 const {pick,inputFile}=require('../utils/attachments');
 function query(arg,example,cap=180) { if (!arg || arg.length>cap) throw new UserError(example); return arg; }
@@ -83,7 +83,7 @@ const styles={neon:['#10252a','#76ffdb'],glitch:['#202037','#ff73ad'],cyber:['#1
 async function logo(c,arg,name) {
   if(name==='logo' || name==='ttp') {
     query(arg,'Enter the text for your logo.',32);
-    if(name==='logo') return c.choose('tools','*Text logo*\n\n'+Object.keys(styles).map((s,i)=>(i+1)+'. '+s).join('\n')+'\n\nReply to choose a palette.',
+    if(name==='logo') return c.choose('tools','*Text logo*\n\n'+Object.keys(styles).map((s,i)=>(i+1)+'. '+s).join('\n')+'\n\n'+choiceHint(Object.keys(styles).length),
       Object.keys(styles).map(s=>next=>logo(next,arg,s)));
   }
   query(arg,'Enter up to 32 characters.',32);

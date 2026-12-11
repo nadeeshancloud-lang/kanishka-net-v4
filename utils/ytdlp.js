@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const cfg=require('../config');
 const {run,diskCheck}=require('./jobs');
-const {size,time,UserError,json,panel,numbered,fileTypes}=require('./ui');
+const {size,time,UserError,json,panel,numbered,fileTypes,choiceHint}=require('./ui');
 const sources={
   youtube:['youtube.com','youtu.be','youtube-nocookie.com'],tiktok:['tiktok.com'],facebook:['facebook.com','fb.watch'],
   instagram:['instagram.com'],twitter:['x.com','twitter.com'],soundcloud:['soundcloud.com'],vimeo:['vimeo.com'],
@@ -132,7 +132,7 @@ function choices(info) {
 function details(info,items,title='MEDIA INFO',extra=[]) {
   const rows=[['Title',String(info.title || 'Untitled').slice(0,180)],['Channel',info.uploader || info.channel || 'Unknown'],['Duration',time(info.duration)]];
   const labels=items.map(o=>fileTypes[o.delivery || o.kind].icon+' '+o.label+' · '+(o.estimate?(o.sizeExact?'source ':'about ')+size(o.estimate):'size after download'));
-  let tail='*Reply with a number*\n'+numbered([...labels,...extra]).join('\n');
+  let tail='*Choose a format or action*\n'+numbered([...labels,...extra]).join('\n')+'\n\n'+choiceHint(labels.length+extra.length);
   if(info.verification)tail+='\n\n*Host verification required*\n'+info.verification;
   return panel(title,rows,tail,true);
 }

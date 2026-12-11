@@ -3,10 +3,10 @@ const os = require('node:os');
 const {performance} = require('node:perf_hooks');
 const cfg = require('../config');
 const {cmd,direct} = require('../utils/messages');
-const {size,time,UserError,panel,numbered,connected} = require('../utils/ui');
+const {size,time,UserError,panel,numbered,connected,header,footer,choiceHint} = require('../utils/ui');
+const {CHOICE_MINUTES} = require('../utils/replyEngine');
 const toggles = {statusview:'statusView',statusreact:'statusReact',reactions:'reactions',banners:'banners',chat:'autoAI',anticall:'antiCall',autoread:'autoRead'};
 const visible = (entry,c) => entry.access!=='owner' || c.isOwner;
-const display = (c,entry) => c.prefix+entry.names[0]+'  ·  '+entry.desc;
 function sections(c) { return Object.keys(c.catalog.sections).filter(k=>c.catalog.groups.get(k)?.some(e=>visible(e,c))); }
 async function section(c,id) {
   const list = (c.catalog.groups.get(id)||[]).filter(e=>visible(e,c));
@@ -23,19 +23,22 @@ async function menu(c,text) {
   }
   const groups=sections(c);
   const names=[...c.catalog.groups.values()].flat().filter(e=>visible(e,c)).length;
-  const title=panel('MAIN MENU',[
-    ['User',String(c.msg.pushName || 'Kanishka').slice(0,60)],['Mode',c.settings.value.mode],
-    ['Commands',names+' commands · '+groups.length+' categories'],
-    ['Uptime',time(process.uptime())],['Prefix','[ '+c.prefix+' ]']
-  ],'*Reply with a number*\n'+numbered(groups.map(id=>c.catalog.sections[id])).join('\n'));
+  const name=String(c.msg.pushName || '').replace(/[\r\n*_~`]/g,' ').trim().slice(0,48);
+  const title=footer([
+    header,
+    '*MAIN MENU*'+(name?'\n'+name:''),
+    names+' commands · '+groups.length+' categories\n'+
+      '*Mode* '+c.settings.value.mode+'  ·  *Uptime* '+time(process.uptime()),
+    '*Browse categories*\n'+numbered(groups.map(id=>c.catalog.sections[id])).join('\n'),
+    choiceHint(groups.length)+'\nUse this card for '+CHOICE_MINUTES+' minutes.\nAll commands  `'+c.prefix+'allmenu`'
+  ].join('\n\n'));
   await c.choose('menu',title,groups.map(id=>next=>section(next,id)));
 }
 async function preferences(c,arg) {
   const [raw,...rest] = arg.trim().split(/\s+/), key=raw.toLowerCase(), value=rest.join(' ');
   if (!key) {
     const keys=Object.keys(toggles), s=c.settings.value;
-    const items=keys.map((k,i)=>(i+1)+'. '+k+'  ·  '+(s[toggles[k]]?'on':'off'));
-    return c.choose('settings',panel('OWNER SETTINGS',[['Mode',s.mode]],numbered(keys.map(k=>k+' · '+(s[toggles[k]]?'ON':'OFF'))).join('\n')+'\n\nReply with a number to toggle.'),
+    return c.choose('settings',panel('OWNER SETTINGS',[['Mode',s.mode]],numbered(keys.map(k=>k+' · '+(s[toggles[k]]?'ON':'OFF'))).join('\n')+'\n\n'+choiceHint(keys.length)),
       keys.map(k=>next=>next.invoke('settings',k+' '+(next.settings.value[toggles[k]]?'off':'on'))));
   }
   let patch;

@@ -34,6 +34,9 @@ function panel(title,rows,tail='',media=false) {
   return footer(header+'\n\n╭──「 *'+title+'* 」\n'+fields.join('\n')+'\n╰────────────────────'+(tail?'\n\n'+tail:''),media);
 }
 function numbered(labels) { return labels.map((v,i)=>String(i+1).padStart(2,'0')+' ❯ '+v); }
+function choiceHint(count) {
+  return count>1?'Reply to this message with one or more numbers, like `1` or `1, 2`.':'Reply to this message with `1`.';
+}
 function connected(settings,count) {
   return panel('SYSTEM ONLINE',[
     ['Status','*Kanishka MD connected*'],['Owner',cfg.creator],['Mode',settings.mode],
@@ -59,4 +62,4 @@ async function json(url,options={}) {
   if(!response.ok)throw new UserError(response.status===429?'The provider is busy. Try again shortly.':'The provider could not complete this request ('+response.status+').');
   return response.json();
 }
-module.exports={cards,fileTypes,size,time,card,json,UserError,header,signature,footer,panel,numbered,connected};
+module.exports={cards,fileTypes,size,time,card,json,UserError,header,signature,footer,panel,numbered,connected,choiceHint};

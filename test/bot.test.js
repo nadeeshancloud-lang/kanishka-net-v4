@@ -118,12 +118,16 @@ test('group member cannot execute admin commands; real admin can',async()=>{
 test('bot admin rights are checked separately',async()=>{
   await assert.rejects(authorise({access:'moderator'},{group:true,chat:group,actor:[alice],myIds:[self],sock:{groupMetadata:async()=>({participants:[{id:alice,admin:'admin'}]})}}),/linked bot account/);
 });
-test('menu replies are tied to chat, requester and message and only run once',async()=>{
+test('the main menu accepts multiple numbers and stays reusable for its original requester',async()=>{
   const h=harness();await h.run(msg(group,'.menu',{participant:alice}));
-  const id=h.events.find(e=>e.payload?.caption)?.key.id;assert.ok(id);
+  const main=h.events.find(e=>e.payload?.caption);const id=main?.key.id;assert.ok(id);
+  assert.match(main.payload.caption,/MAIN MENU/);assert.match(main.payload.caption,/`1, 2`/);
   const before=h.events.length;await h.run(response(group,bob,id,'2'));await h.run(response('202-303@g.us',alice,id,'2'));assert.equal(h.events.length,before);
-  await h.run(response(group,alice,id,'2'));assert.match(h.events.find(e=>e.payload?.caption?.includes('「 *Downloads* 」'))?.payload.caption,/\.song/);
-  const n=h.events.length;await h.run(response(group,alice,id,'2'));assert.equal(h.events.length,n);
+  await h.run(response(group,alice,id,'02, 03, 02'));
+  const downloads=()=>h.events.filter(e=>e.payload?.caption?.includes('「 *Downloads* 」'));
+  assert.equal(downloads().length,1);assert.match(downloads()[0].payload.caption,/\.song/);
+  assert.ok(h.events.some(e=>e.payload?.caption?.includes('「 *Movies & TV* 」')));
+  await h.run(response(group,alice,id,'2'));assert.equal(downloads().length,2);
 });
 test('owner settings work from the paired account’s self-chat and persist immediately',async()=>{
   const h=harness({mode:'private'});await h.run(msg(self,'.settings prefix !',{fromMe:true}));assert.equal(h.store.value.prefix,'!');
@@ -147,7 +151,11 @@ test('scoped choices expire and caches cannot grow without bound',async()=>{
   let now=0;const cache=new TimedMap(2,10,()=>now);
   cache.set('a',1);cache.set('b',2);cache.set('c',3);assert.equal(cache.get('a'),undefined);
   now=11;assert.equal(cache.get('c'),undefined);
-  const choices=new Choices();assert.equal(await choices.run({quoteId:'missing'},'1'),false);
+  const choices=new Choices(()=>now);
+  const ctx={chat:'test',sender:'test',quoteId:'card'};
+  choices.add(ctx.chat,ctx.sender,ctx.quoteId,[()=>assert.fail('expired action ran')]);
+  now+=31*60_000;
+  assert.equal(await choices.run(ctx,'1'),undefined);
 });
 test('public media URLs require supported HTTPS hosts',()=>{
   assert.equal(media.sourceLink('https://youtu.be/123#x'),'https://youtu.be/123');

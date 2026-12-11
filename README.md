@@ -37,7 +37,7 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 
 | Command | Result |
 | --- | --- |
-| `.menu`, `.menu downloads`, `.allmenu` | Category banners, numbered replies and the installed commands with their aliases |
+| `.menu`, `.menu downloads`, `.allmenu` | Browse categories and command aliases. Reply to a numbered card with `2` or `2, 3` and reuse that card for 30 minutes. |
 | `.song TITLE`, `.video URL`, `.yts TITLE`, `.dl URL` | Pick a search result, then MP3 bitrate or available MP4 resolution. A completed upload includes the exact byte count. |
 | `.tt`, `.fb`, `.in` / `.ig`, `.x`, `.soundcloud`, `.pin` + public video URL | Available audio and video formats. For a share link that redirects to sign-in, paste the original public video or Reel URL. |
 | `.movie TITLE`, `.series TITLE`, `.trailer TITLE` | Family-rated catalogue results, year, genre, official listing and trailer where available |

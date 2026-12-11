@@ -94,8 +94,14 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       rates.set(ctx.sender,r);
     }
     const react=ctx.react;
+    async function reportError(err,number) {
+      const reason=err instanceof UserError?err.message:'The request could not be completed. Try again shortly.';
+      await ctx.reply(panel(number?'OPTION '+String(number).padStart(2,'0')+' FAILED':'REQUEST FAILED',[['Reason',reason]]));
+      if (!(err instanceof UserError)) console.error('Command failed:',name || 'reply',err.name);
+    }
     try {
-      if (await choices.run(ctx,body)) { await react(settings.value.reactionEmoji); return; }
+      const selection=await choices.run(ctx,body,reportError);
+      if (selection) { react(selection.ok?settings.value.reactionEmoji:'❌');return; }
       if (command) {
         if (!catalog.names.has(name)) { await ctx.reply('Unknown command. Open '+s.prefix+'menu.'); return; }
         await ctx.invoke(name,(command[2] || '').trim());
@@ -103,9 +109,8 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       else return;
       await react(settings.value.reactionEmoji);
     } catch (err) {
-      await react('❌');
-      await ctx.reply(panel('REQUEST FAILED',[['Reason',err instanceof UserError?err.message:'The request could not be completed. Try again shortly.']]));
-      if (!(err instanceof UserError)) console.error('Command failed:',name || 'reply',err.name);
+      react('❌');
+      await reportError(err);
     }
   }
   return {handle,send,wire};

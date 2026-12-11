@@ -72,7 +72,7 @@ async function source(c,arg,name) {
   const rows=await job(c,dir=>media.search(arg,dir));
   if(!rows.length)throw new UserError('No matching public media found.');
   await c.choose('downloads',ui.panel('SEARCH RESULTS',ui.numbered(rows.map(r=>r.title+' · '+ui.time(r.duration))),
-    'Reply to this card with a number to open its formats.',true),rows.map(r=>next=>preview(next,r.url,kind)));
+    ui.choiceHint(rows.length),true),rows.map(r=>next=>preview(next,r.url,kind)));
 }
 async function testMedia(c,arg='video') {
   const types=arg==='all'?['audio','document','ptt','video']:['audio','document','ptt','video'].includes(arg)?[arg]:[];
@@ -121,7 +121,7 @@ async function movies(c,arg,name) {
     (r.previewUrl?'\nOfficial trailer · '+r.previewUrl:'')+(name==='imdb'?'\nIMDb title search · https://www.imdb.com/find/?q='+encodeURIComponent(label(r)):''));
   if (rows.length===1) return detail(c,rows[0]);
   await c.choose('movies','*'+(tv?'TV series':'Movies')+'*\n\n'+rows.map((r,i)=>(i+1)+'. '+label(r)+' · '+(r.releaseDate || '').slice(0,4)).join('\n')+
-    '\n\nReply to this card for ratings, details and available trailers.',rows.map(r=>next=>detail(next,r)));
+    '\n\n'+ui.choiceHint(rows.length),rows.map(r=>next=>detail(next,r)));
 }
 module.exports={section:'downloads',rated,preview,testMedia,commands:[
   {...cmd('testmedia','Send an upload test to your own inbox',testMedia,'owner'),section:'settings'},

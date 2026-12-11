@@ -28,12 +28,22 @@ test('outgoing message ID is registered before the own-event callback runs',asyn
   }};
   wire=transport(sock);await wire.send('self',{text:'test'});
 });
-test('failed choice can be retried and concurrent duplicate choices are held',async()=>{
-  const choices=new Choices();let tries=0;
-  choices.add('chat','sender','card',[async()=>{if(++tries===1)throw Error('offline');}]);
-  const ctx={chat:'chat',sender:'sender',quoteId:'card',reply:async()=>{},react:async()=>{}};
-  await assert.rejects(choices.run(ctx,'01'));assert.equal(await choices.run(ctx,'01'),true);assert.equal(tries,2);
-  assert.equal(await choices.run(ctx,'01'),false);
+test('choice replies queue in order and continue past a failed option',async()=>{
+  const choices=new Choices();const events=[];let release,tries=0;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  choices.add('chat','sender','card',[
+    async()=>{events.push('first');if(++tries===1){await blocked;throw Error('offline');}},
+    async()=>{events.push('second');}
+  ]);
+  const ctx={chat:'chat',sender:'sender',quoteId:'card',reply:async text=>events.push(text)};
+  const onError=async(error,number)=>events.push(`${number} ${error.message}`);
+  const first=choices.run(ctx,'01\n02',onError);
+  const retry=choices.run(ctx,'01',onError);
+  await Promise.resolve();assert.deepEqual(events,['first']);release();
+  assert.deepEqual(await Promise.all([first,retry]),[{ok:false},{ok:true}]);
+  assert.deepEqual(events,['first','1 offline','second','first']);
+  assert.deepEqual(await choices.run(ctx,'3, 1',onError),{ok:false});
+  assert.match(events.at(-1),/Choose numbers/);
 });
 test('download failures retain the verification cause without leaking raw credentials',()=>{
   const err=failure('Sign in to confirm you’re not a bot. https://secret.invalid/?token=secret');
