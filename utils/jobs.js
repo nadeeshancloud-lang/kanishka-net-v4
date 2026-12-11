@@ -21,6 +21,10 @@ function failure(stderr) {
   if(/confirm.*not a bot|sign in to confirm|\[youtube[^\]]*\].*(login_required|cookies.*needed)/i.test(stderr))
     return new UserError('YouTube requires verification for this host. Add your own Netscape cookies file at data/cookies.txt on the host, then retry. Use .checkmedia for the host diagnosis.','YOUTUBE_AUTH');
   if(/unsupported url/i.test(stderr))return new UserError('This link has no supported video extractor. Try the original public video or Reel link.','UNSUPPORTED_LINK');
+  if(/\[(?:vm\.)?tiktok[^\]]*\].*unexpected response from webpage/i.test(stderr))
+    return new UserError('TikTok did not return playable media for this link. Try an original public video that plays while signed out.','TIKTOK_RESPONSE');
+  if(/\[facebook[^\]]*\].*no video found/i.test(stderr))
+    return new UserError('Facebook did not return a playable video. Try a public video or Reel you can open while signed out.','FACEBOOK_NO_VIDEO');
   if(/login_required|login is required|requires login|login to view|log in|cookies.*needed/i.test(stderr))
     return new UserError('The platform requires a sign-in to open this post. Try a public video that plays while signed out.','SOURCE_LOGIN');
   if(/HTTP Error 403|status code 403|Forbidden/i.test(stderr))

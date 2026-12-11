@@ -38,6 +38,8 @@ test('failed choice can be retried and concurrent duplicate choices are held',as
 test('download failures retain the verification cause without leaking raw credentials',()=>{
   const err=failure('Sign in to confirm you’re not a bot. https://secret.invalid/?token=secret');
   assert.equal(err.code,'YOUTUBE_AUTH');assert.match(err.message,/cookies\.txt/);assert.doesNotMatch(err.message,/secret/);
+  assert.equal(failure('ERROR: [TikTok] 123: Unexpected response from webpage request').code,'TIKTOK_RESPONSE');
+  assert.equal(failure('ERROR: [facebook] 123: No video found. Check if this post is accessible without being logged-in.').code,'FACEBOOK_NO_VIDEO');
 });
 test('cookie path is supplied as an argument and never read as a command',async t=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'knet-cookie-'));
