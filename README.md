@@ -53,7 +53,19 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 | `.wiki`, `.weather Colombo`, `.currency 10 USD LKR`, `.calc`, `.quiz` | Information and local tools |
 | `.ping`, `.system` | Measured VPS-to-WhatsApp IQ round-trip time, process RAM and uptime |
 
-පළමු status එක ලැබෙන විටම read receipt සහ තෝරා ඇති reaction එක යවනවා. Network එක, WhatsApp සේවාව සහ VPS කලාපය මත ප්‍රමාදය වෙනස් වෙනවා. Download limits මුලින් 40 MiB, විනාඩි 15 සහ එක් media job එකක්. උපරිම අමතර jobs තුනක් queue වෙනවා. Temporary files upload එකෙන් පසු හෝ error එකකදී මකා දමනවා. ඇතැම් links source login, region restriction හෝ provider limits නිසා ලබාගත නොහැකියි.
+පළමු status එක ලැබෙන විටම read receipt සහ තෝරා ඇති reaction එක යවනවා. Network එක, WhatsApp සේවාව සහ VPS කලාපය මත ප්‍රමාදය වෙනස් වෙනවා. Download limits මුලින් 1.95 GB දක්වා, පැය 2 සහ එක් media job එකක්. උපරිම අමතර jobs තුනක් queue වෙනවා. Temporary files upload එකෙන් පසු හෝ error එකකදී මකා දමනවා. ඇතැම් links source login, region restriction හෝ provider limits නිසා ලබාගත නොහැකියි.
+
+## Media delivery and verification
+
+Baileys is pinned to 7.2.0. An older 6.7.24 connection could authenticate but fail sending with `bad-request`. The existing Codespace session now sends MP3 audio, MP3 document, Opus voice note and MP4 video successfully. Its connection card was also delivered. The Linux container checks cover QR negotiation, codec conversion and 43 command and transport tests.
+
+Commands react immediately, then use the download, upload and completion reactions. Song cards offer MP3 audio, MP3 document and Opus voice-note delivery. Videos above 64 MiB automatically use document delivery. Downloads and conversions use temporary disk files with a free-space check.
+
+For a live upload test on your already linked host, run `node index.js --test-upload all` while that session's regular bot process is stopped. It sends a generated two-second clip as audio, document, voice note and video to the linked account's own inbox, prints the WhatsApp message IDs and exits. From WhatsApp, the owner can run `.testmedia all` and `.checkmedia`.
+
+If YouTube requests sign-in verification, put your own Netscape-format cookies in the ignored `data/cookies.txt` file on the host. With Docker, use `state/data/cookies.txt` inside the persisted state volume. Set `YT_DLP_COOKIES` for a different mounted path. Keep this file private. The bot passes the file to yt-dlp for both inspection and download. `YOUTUBE_PO_TOKEN` accepts a token supplied by your own PO-token provider. The current yt-dlp project explains host and account restrictions in its [YouTube guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#youtube).
+
+Metadata covers can appear even while YouTube requires host verification. Source sizes are labelled when known. Converted MP3/Opus and remuxed video sizes become final after processing.
 
 ## Owner settings
 

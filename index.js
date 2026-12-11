@@ -59,8 +59,8 @@ function reconnectDelay(attempt,random=Math.random) {
   return Math.min(60_000,1000*2**Math.min(6,attempt))+Math.floor(random()*500);
 }
 async function makeSocket(wa,state,logger,cache) {
-  const current = await wa.fetchLatestWaWebVersion({ timeout: 10_000 });
-  const resolved = current.isLatest ? current : await wa.fetchLatestBaileysVersion({ timeout: 8_000 });
+  const current = await wa.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
+  const resolved = current.isLatest ? current : await wa.fetchLatestBaileysVersion({ signal: AbortSignal.timeout(8_000) });
   if (!resolved.isLatest || !Array.isArray(resolved.version) || resolved.version.length !== 3 ||
       !resolved.version.every(Number.isInteger)) {
     throw new Error('Unable to resolve the WhatsApp Web version. Check the host connection and retry.');

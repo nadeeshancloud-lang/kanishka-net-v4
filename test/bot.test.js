@@ -17,15 +17,17 @@ const {calc}=require('../plugins/utilities');
 const {UserError,cards}=require('../utils/ui');
 const {makeSocket}=require('../index');
 test('pairing announces the current WhatsApp Web version instead of a stale bundled version',async()=>{
-  let socketOptions;
+  let socketOptions, versionRequest;
   const wa={
-    fetchLatestWaWebVersion:async()=>({isLatest:true,version:[2,3000,1234567890]}),
+    fetchLatestWaWebVersion:async options=>{versionRequest=options;return {isLatest:true,version:[2,3000,1234567890]};},
     fetchLatestBaileysVersion:async()=>{throw Error('Unexpected fallback');},
     Browsers:{ubuntu:()=>['Ubuntu','Chrome','24']},
     default:options=>{socketOptions=options;return {};}
   };
   await makeSocket(wa,{},{});
   assert.deepEqual(socketOptions.version,[2,3000,1234567890]);
+  assert.ok(versionRequest.signal instanceof AbortSignal);
+  assert.equal(versionRequest.signal.aborted,false);
 });
 test('version resolution has a checked fallback and rejects an unresolved version',async()=>{
   let socketOptions;
