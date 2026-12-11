@@ -26,13 +26,18 @@ function options(argv) {
   if (opt['test-upload'] && !['all','video','audio','document','ptt'].includes(opt['test-upload'])) throw Error('Choose all, video, audio, document or ptt for --test-upload.');
   return opt;
 }
+function canRelink(code,web,interactive,linked,alreadyTried) {
+  return Number(code)===401 && !web && !!interactive && !!linked && !alreadyTried;
+}
+function freshLabel(){return 'owner_'+crypto.randomBytes(8).toString('hex');}
 function labels(base, opt) {
   if(opt.session || opt.pair) return [opt.session || 'owner_main'];
   const existing=fs.readdirSync(base,{withFileTypes:true}).filter(e=>e.isDirectory() && labelOK(e.name)).map(e=>e.name).filter(n=>{
+    if(fs.existsSync(path.join(base,n,".logged-out")))return false;
     const creds=cfg.readJson(path.join(base,n,'creds.json'),{});
     return Boolean(creds.me?.id || creds.registered);
   });
-  return existing.length?existing:['owner_main'];
+  return existing.length?existing:[fs.existsSync(path.join(base,'owner_main','.logged-out'))?freshLabel():'owner_main'];
 }
 async function lockDirectory(directory) {
   const hash=crypto.createHash('sha256').update(fs.realpathSync(directory)).digest('hex').slice(0,32);
@@ -93,6 +98,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
   async function connect() {
     const {state,saveCreds}=await wa.useMultiFileAuthState(directory);
     if(stopped) return;
+    const linked=Boolean(state.creds.me?.id || state.creds.registered);
     const sock=await makeSocket(wa,state,logger,cache);
     if (stopped) { sock.end(undefined); return; }
     current=sock;
@@ -119,12 +125,20 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
         current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);clearInterval(presenceTimer);
         hooks.onState?.({status:'reconnecting'});
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
+        if(!stopped && hooks.relink && canRelink(code,webSession,process.stdout.isTTY && process.stdin.isTTY,linked,opt.retried)){
+          try { fs.writeFileSync(path.join(directory,'.logged-out'),'401'); }
+          catch { console.warn('Could not mark logged-out session.'); }
+          stop();
+          console.log('WhatsApp logged out (401). Starting a fresh link in this terminal.');
+          await hooks.relink();
+          return;
+        }
         if ([wa.DisconnectReason.loggedOut,wa.DisconnectReason.badSession,wa.DisconnectReason.connectionReplaced,wa.DisconnectReason.forbidden].filter(Boolean).includes(code)) {
           console.log('Session stopped ('+code+'). To link afresh, use a new --session name.'); stop(); return;
         }
         schedule(); return;
       }
-      if(qr && !state.creds.me?.id && hooks.onState){
+      if(opt.web && qr && !state.creds.me?.id && hooks.onState){
         if(opt.pair && !codeAsked){
           codeAsked=true;
           try{const code=await sock.requestPairingCode(opt.pair);if(active())hooks.onState({status:'pair',code});}
@@ -199,7 +213,18 @@ async function main() {
   process.once('SIGTERM',shutdown); process.once('SIGINT',shutdown);
   console.log('Kanishka NET · '+catalog.names.size+' command names');
   try{
-    for(const label of labels(base,opt))live.set(label,await startSession(wa,label,base,opt,logger));
+    const initial=labels(base,opt);
+    for(const label of initial){
+      const hooks={onState:event=>{if(event.status==='closed')live.delete(label);}};
+      if(initial.length===1)hooks.relink=async()=>{
+        const next=freshLabel();
+        console.log('New session · '+next);
+        live.set(next,await startSession(wa,next,base,{session:next,pair:opt.pair,retried:true},logger,{
+          onState:event=>{if(event.status==='closed')live.delete(next);}
+        }));
+      };
+      live.set(label,await startSession(wa,label,base,opt,logger,hooks));
+    }
     if(process.env.PAIRING_ENABLED==='true'){
       const {createPairingServer,listen}=require('./utils/pairing');
       const max=cfg.bounded(process.env.MAX_SESSIONS,2,1,10);
@@ -219,4 +244,4 @@ async function main() {
   }catch(err){shutdown();throw err;}
 }
 if (require.main===module) main().catch(err=>{console.error('Startup:',err.message);process.exitCode=1;});
-module.exports={catalog,options,labels,greetOnce,reconnectDelay,lockDirectory,startSession,makeSocket};
+module.exports={canRelink,catalog,options,labels,greetOnce,reconnectDelay,lockDirectory,startSession,makeSocket};
