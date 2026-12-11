@@ -16,7 +16,7 @@ function parts(message) {
 }
 function ordinary(part) {
   if (!part || part.protected) return;
-  for (const type of ['image','video','audio','sticker']) {
+  for (const type of ['image','video','audio','sticker','document']) {
     const node = part.body[type+'Message'];
     if (node && !node.viewOnce) return {type,node};
   }

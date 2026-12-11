@@ -75,7 +75,7 @@ async function forward(c,arg){
     throw new UserError('Usage ❯ '+c.prefix+'forward <jid> <text>, or quote a regular message with '+c.prefix+'forward <jid>.');
   if(text)await c.sock.sendMessage(target,{text:text.slice(0,10000)});
   else{
-    if(!c.quoteId||!c.raw.context.quotedMessage||c.quoted.protected)throw new UserError('Quote a regular message to forward.');
+    if(!c.quoteId||!c.raw.context.quotedMessage||c.raw.protected||c.quoted.protected)throw new UserError('Quote a regular message to forward.');
     await c.sock.sendMessage(target,{forward:{key:{remoteJid:c.chat,id:c.quoteId,fromMe:c.myIds.includes(c.quoteSender),
       ...(c.group?{participant:c.quoteSender}:{})},message:c.raw.context.quotedMessage}});
   }

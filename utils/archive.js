@@ -27,7 +27,8 @@ function archive(sock,settings,send,now=Date.now){
     let size;try{size=Buffer.byteLength(JSON.stringify(msg.message));}catch{return;}
     if(size>64*1024)return;
     const id=keyOf(key);remove(id);
-    rows.set(id,{bytes:size,until:now()+TTL,chat,sender:jid(key.fromMe?sock.user?.id:key.participant||key.remoteJid),
+    rows.set(id,{bytes:size,until:now()+TTL,chat,displayChat:chat.endsWith('@g.us')?chat:jid(key.remoteJidAlt)||chat,
+      sender:jid(key.fromMe?sock.user?.id:key.participantAlt||key.participant||key.remoteJidAlt||key.remoteJid),
       text:raw.text.slice(0,10000),attachment,sentAt:stamp(msg.messageTimestamp)});
     bytes+=size;prune();
   }
@@ -38,7 +39,7 @@ function archive(sock,settings,send,now=Date.now){
     pending.add(id);
     try{
       const body=panel('🗑️ DELETED MESSAGE',[
-        ['Chat',row.chat],['Sender',row.sender],['Sent',row.sentAt],['Deleted',stamp(now()/1000)]
+        ['Chat',row.displayChat],['Sender',row.sender],['Sent',row.sentAt],['Deleted',stamp(now()/1000)]
       ],row.text||'Regular media attachment',true);
       await send(self,{text:body});
       remove(id);
@@ -50,7 +51,8 @@ function archive(sock,settings,send,now=Date.now){
             const file=await inputFile(row.attachment,dir);
             if((await fs.stat(file)).size>MEDIA_LIMIT)throw new UserError('Recovery media is too large.');
             const kind=row.attachment.type;
-            await send(self,{[kind]:{url:file},...(kind==='audio'?{mimetype:row.attachment.node.mimetype||'audio/mpeg'}:{caption:body})});
+            await send(self,{[kind]:{url:file},...(kind==='audio'?{mimetype:row.attachment.node.mimetype||'audio/mpeg'}:kind==='sticker'?{}:
+              kind==='document'?{mimetype:row.attachment.node.mimetype||'application/octet-stream',fileName:String(row.attachment.node.fileName||'Recovered file').replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').slice(0,100),caption:body}:{caption:body})});
           });
         }catch{
           await send(self,{text:'The deleted message details were recovered. Its media is unavailable, over 25 MiB, or the media queue is busy.'});

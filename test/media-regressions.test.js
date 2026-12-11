@@ -67,7 +67,7 @@ test('song card offers audio, Opus voice and MP3 document with size qualificatio
   const info={title:'A test',duration:60,formats:[{format_id:'140',acodec:'mp4a',vcodec:'none',ext:'m4a'}]};
   const opts=yt.choices(info);
   assert.deepEqual(opts.slice(0,3).map(o=>o.delivery),['audio','ptt','document']);
-  const card=yt.details(info,opts);assert.match(card,/about/);assert.match(card,/MEDIA INFO/);
+  const card=yt.details(info,opts);assert.match(card,/about/);assert.match(card.normalize('NFKC'),/MEDIA INFO/);
   assert.match(card,/©/);assert.doesNotMatch(card,/get app:/);
 });
 test('large video becomes a document and PTT carries its real waveform',()=>{

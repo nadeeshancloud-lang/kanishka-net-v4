@@ -35,7 +35,7 @@ function footer(body,media=false) {
 }
 const box=(title,body)=>'╭──「 '+title+' 」\n'+body+'\n╰────────────────────';
 function fields(rows) {
-  return rows.filter(Boolean).map(row=>Array.isArray(row)?'│ ◦ *'+small(row[0])+'* : '+code(row[1]):'│ '+row).join('\n');
+  return rows.filter(Boolean).map(row=>Array.isArray(row)?'│ ◦ *'+small(row[0])+'* : '+code(row[1]):String(row).startsWith('│')?String(row):'│ '+row).join('\n');
 }
 function layout(title,body,tail='',media=false) {
   return footer(header+'\n\n'+box('*'+bold(title)+'*',body)+(tail?'\n\n'+tail:''),media);
