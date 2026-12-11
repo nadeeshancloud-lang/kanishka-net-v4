@@ -165,15 +165,30 @@ test('media filters reject live and age-restricted items; movies require an allo
   assert.equal(rated({contentAdvisoryRating:'R'}),false);assert.equal(rated({}),false);assert.ok(rated({contentAdvisoryRating:'PG'}));
 });
 test('media flow handles a real menu reply, sends the file before cleanup and reports actual bytes',async t=>{
-  const h=harness();t.mock.method(media,'inspect',async()=>({title:'Our test clip',duration:1,formats:[{format_id:'140',vcodec:'none',acodec:'mp4a',ext:'m4a'}]}));
+  const h=harness();const inspect=t.mock.method(media,'inspect',async()=>({title:'Our test clip',duration:1,formats:[{format_id:'140',vcodec:'none',acodec:'mp4a',ext:'m4a'}]}));
   let audioPath;
-  t.mock.method(require('../utils/uploader'),'thumbnail',async()=>undefined);
-  t.mock.method(require('../utils/uploader'),'upload',async(next,result)=>{ await next.send({audio:{url:result.file}}); await next.reply(result.bytes+' bytes'); });
+  const cover=Buffer.from('preview-cover');
+  const thumbnail=t.mock.method(require('../utils/uploader'),'thumbnail',async()=>cover);
+  t.mock.method(require('../utils/uploader'),'upload',async(next,result,choice,info,dir,previewCover)=>{
+    assert.equal(previewCover,cover);await next.send({audio:{url:result.file}});await next.reply(result.bytes+' bytes');
+  });
   t.mock.method(media,'download',async(url,option,dir)=>{audioPath=path.join(dir,'media.mp3');fs.writeFileSync(audioPath,'sample');return {file:audioPath,bytes:6,ext:'mp3'};});
   await h.run(msg(alice,'.song https://youtu.be/abcdefghijk'));
+  await h.run(msg(alice,'.song youtube.com/watch?v=abcdefghijk'));
+  assert.equal(inspect.mock.callCount(),1);assert.equal(thumbnail.mock.callCount(),1);
   const id=h.events.find(e=>e.payload?.caption)?.key.id;
   await h.run(response(alice,alice,id,'1'));assert.ok(h.events.some(e=>e.payload?.audio));
   assert.ok(h.events.some(e=>e.payload?.text?.includes('6 bytes')));assert.equal(fs.existsSync(audioPath),false);
+});
+test('pending reaction acknowledgements do not hold up a command reply',async t=>{
+  const h=harness();let acknowledge;const send=h.sock.sendMessage.bind(h.sock);
+  const blocked=new Promise(resolve=>{acknowledge=resolve;});t.after(acknowledge);
+  t.mock.method(h.sock,'sendMessage',async(chat,payload,options)=>{
+    if(payload.react)await blocked;
+    return send(chat,payload,options);
+  });
+  await h.run(msg(alice,'.calc 2+2'));
+  assert.ok(h.events.some(e=>e.payload?.text?.includes('4')));
 });
 test('queue bounds simultaneous jobs and releases the slot after errors',async()=>{
   const queue=new JobQueue(1,1);let done;

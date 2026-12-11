@@ -3,17 +3,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 const cfg=require('../config');
 const {run,diskCheck}=require('./jobs');
-const {size,time,UserError,json,panel,numbered}=require('./ui');
+const {size,time,UserError,json,panel,numbered,fileTypes}=require('./ui');
 const sources={
   youtube:['youtube.com','youtu.be','youtube-nocookie.com'],tiktok:['tiktok.com'],facebook:['facebook.com','fb.watch'],
   instagram:['instagram.com'],twitter:['x.com','twitter.com'],soundcloud:['soundcloud.com'],vimeo:['vimeo.com'],
   dailymotion:['dailymotion.com','dai.ly'],bandcamp:['bandcamp.com'],pinterest:['pinterest.com','pin.it'],threads:['threads.net','threads.com']
 };
-const engines='youtube.*,tiktok.*,facebook.*,instagram.*,twitter.*,soundcloud.*,vimeo.*,dailymotion.*,bandcamp.*,pinterest.*,threads.*';
+const engines='youtube.*,tiktok.*,vm\\.tiktok,facebook.*,instagram.*,twitter.*,soundcloud.*,vimeo.*,dailymotion.*,bandcamp.*,pinterest.*,threads.*';
 const exe=process.env.YT_DLP_BIN || 'yt-dlp';
 const matcher='!is_live & duration<=?'+cfg.maxSeconds+' & age_limit<=?13';
 function sourceLink(raw,expected) {
-  let u;try{u=new URL(raw);}catch{throw new UserError('Send a supported public HTTPS media link.');}
+  const input=raw.trim().replace(/^<(\S+)>$/,'$1');
+  let u;try{u=new URL(/^[a-z][a-z\d+.-]*:/i.test(input)?input:'https://'+input);}catch{throw new UserError('Send a supported public HTTPS media link.');}
   const family=Object.keys(sources).find(key=>sources[key].some(host=>u.hostname===host || u.hostname.endsWith('.'+host)));
   if(u.protocol!=='https:' || u.username || u.password || u.port || !family || (expected && family!==expected) || raw.length>2048)
     throw new UserError('Use a public HTTPS link from one of the sources in the Downloads menu.');
@@ -22,34 +23,60 @@ function sourceLink(raw,expected) {
     const id=u.hostname==='youtu.be'?u.pathname.slice(1).split('/')[0]:u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/)?.[1];
     if(/^[\w-]{11}$/.test(id))return 'https://www.youtube.com/watch?v='+id;
   }
+  if(family==='instagram') {
+    const post=u.pathname.match(/^\/(?:[^/]+\/)?(p|tv|reels?)\/([\w-]+)\/?$/i);
+    if(post)return 'https://www.instagram.com/'+(post[1]==='reels'?'reel':post[1])+'/'+post[2]+'/';
+  }
+  if(family==='facebook' && /^\/reel\/\d+\/?$/.test(u.pathname))return 'https://www.facebook.com'+u.pathname;
+  if(family==='tiktok' && /^\/@[^/]+\/video\/\d+\/?$/.test(u.pathname))return 'https://www.tiktok.com'+u.pathname;
   return u.href;
+}
+async function resolvePost(raw) {
+  let source=sourceLink(raw);
+  const u=new URL(source);
+  const family=u.hostname==='fb.watch' || u.hostname.endsWith('.facebook.com') || u.hostname==='facebook.com'?'facebook':'instagram';
+  if(u.hostname!=='fb.watch' && !(/^\/share\//.test(u.pathname) && sources[family].some(host=>u.hostname===host || u.hostname.endsWith('.'+host))))return source;
+  const signal=AbortSignal.timeout(5000);
+  for(let hop=0;hop<4;hop++) {
+    const response=await fetch(source,{redirect:'manual',signal}).catch(()=>null);
+    if(!response)break;
+    await response.body?.cancel().catch(()=>{});
+    const location=response.headers.get('location');
+    if(response.status<300 || response.status>=400 || !location)break;
+    const next=sourceLink(new URL(location,source).href,family);
+    const target=new URL(next);
+    if(target.hostname!=='fb.watch' && !/^\/share\//.test(target.pathname) && !/^\/(login|accounts)\b/.test(target.pathname))return next;
+    source=next;
+  }
+  throw new UserError('This share link could not be opened. Paste the original public '+family+' video or Reel URL.','SHARE_LINK');
 }
 function cookiesPath() {
   const candidates=[process.env.YT_DLP_COOKIES,path.join(cfg.STATE,'data','cookies.txt'),path.join(cfg.ROOT,'data','cookies.txt')].filter(Boolean);
   return candidates.find(file=>{try{return fs.statSync(file).isFile();}catch{return false;}});
 }
-function baseArgs() {
+function baseArgs(url) {
   const args=['--ignore-config','--no-cache-dir','--no-playlist','--no-warnings','--socket-timeout','20','--retries','2',
     '--fragment-retries','2','--age-limit','13','--js-runtimes','node','--use-extractors',engines];
-  const cookies=cookiesPath();
+  const youtube=!url || new URL(url).hostname==='www.youtube.com';
+  const cookies=youtube && cookiesPath();
   if(cookies) {
     const fd=fs.openSync(cookies,'r'),head=Buffer.alloc(128);
     try{fs.readSync(fd,head,0,128,0);}finally{fs.closeSync(fd);}
     if(!/^# (?:Netscape HTTP Cookie File|HTTP Cookie File)/.test(head.toString('utf8')))throw new UserError('The host cookies file must be in Netscape format.','COOKIES_FORMAT');
     args.push('--cookies',cookies);
   }
-  if(process.env.YOUTUBE_PO_TOKEN)args.push('--extractor-args','youtube:po_token='+process.env.YOUTUBE_PO_TOKEN);
+  if(youtube && process.env.YOUTUBE_PO_TOKEN)args.push('--extractor-args','youtube:po_token='+process.env.YOUTUBE_PO_TOKEN);
   if(process.env.YT_DLP_PROXY)args.push('--proxy',process.env.YT_DLP_PROXY);
   return args;
 }
 function eligible(info) {
-  return info && !info.is_live && info.live_status!=='is_live' && info.availability!=='private' &&
+  return info && !info.is_live && info.live_status!=='is_live' && !['private','needs_auth','premium_only','subscriber_only'].includes(info.availability) &&
     Number(info.age_limit || 0)<=13 && Number(info.duration || 0)<=cfg.maxSeconds;
 }
 async function inspect(url,dir) {
   const source=sourceLink(url);
   try {
-    const out=await run(exe,[...baseArgs(),'--match-filter',matcher,'--skip-download','--dump-single-json','--',source],{cwd:dir,timeout:80_000,output:14*1024*1024});
+    const out=await run(exe,[...baseArgs(source),'--match-filter',matcher,'--skip-download','--dump-single-json','--',source],{cwd:dir,timeout:60_000,output:14*1024*1024});
     let info;try{info=JSON.parse(out);}catch{throw new UserError('No media matched this request.');}
     if(!eligible(info))throw new UserError('This item is outside the supported age, duration or live-stream limits.');
     if(!info.formats?.length)throw new UserError('The source has no available media formats.');
@@ -81,31 +108,36 @@ function choices(info) {
       items.push({kind:'audio',delivery,label,format,rate,estimate:Number(info.duration || 0)*rate*1000/8,sizeExact:false,sourceBytes:bytes(audio,info.duration)});
     }
   }
+  const resolution=f=>Math.min(f.width || f.height,f.height);
+  const videoCompatible=f=>f.ext==='mp4' && /^(avc1|h264)/i.test(f.vcodec);
+  const hasAudio=f=>Boolean(f.acodec && f.acodec!=='none');
+  const directMP4=f=>videoCompatible(f) && /^(mp4a|aac)/i.test(f.acodec) && /^https?$/.test(f.protocol || 'https');
   const videos=formats.filter(f=>f.vcodec && f.vcodec!=='none' && f.height>0);
+  const track=formats.filter(f=>f.vcodec==='none' && hasAudio(f)).sort((a,b)=>(a.ext==='m4a'?0:1)-(b.ext==='m4a'?0:1) || (b.abr || 0)-(a.abr || 0))[0];
   for(const max of [360,480,720,1080]) {
-    const video=videos.filter(f=>f.height<=max).sort((a,b)=>b.height-a.height || (a.ext==='mp4'?0:1)-(b.ext==='mp4'?0:1) || (b.tbr || 0)-(a.tbr || 0))[0];
+    const video=videos.filter(f=>resolution(f)<=max).sort((a,b)=>resolution(b)-resolution(a) ||
+      Number(directMP4(b))-Number(directMP4(a)) || Number(videoCompatible(b))-Number(videoCompatible(a)) ||
+      Number(hasAudio(b))-Number(hasAudio(a)) || (b.tbr || 0)-(a.tbr || 0))[0];
     if(!video && !info.verification)continue;
-    const height=video?.height || max;
+    const height=video?resolution(video):max;
     if(items.some(o=>o.height===height))continue;
-    const separate=video && (!video.acodec || video.acodec==='none');
-    const track=separate?formats.filter(f=>f.vcodec==='none' && f.acodec && f.acodec!=='none').sort((a,b)=>(a.ext==='m4a'?0:1)-(b.ext==='m4a'?0:1) || (b.abr || 0)-(a.abr || 0))[0]:null;
-    if(separate && !track)continue;
-    const vb=bytes(video,info.duration),ab=bytes(track,info.duration);
+    const separate=Boolean(video && !hasAudio(video) && track);
+    const vb=bytes(video,info.duration),ab=separate?bytes(track,info.duration):0;
     const format=video?video.format_id+(separate?'+'+track.format_id:''):'bestvideo[height<='+max+']+bestaudio/best[height<='+max+']';
     items.push({kind:'video',height,format,label:'MP4 '+height+'p',estimate:vb && (!separate || ab)?vb+ab:0,
       sizeExact:Boolean(video?.filesize && (!separate || track?.filesize))});
   }
   return items.filter(o=>!(o.estimate>cfg.maxBytes));
 }
-function details(info,items) {
+function details(info,items,title='MEDIA INFO',extra=[]) {
   const rows=[['Title',String(info.title || 'Untitled').slice(0,180)],['Channel',info.uploader || info.channel || 'Unknown'],['Duration',time(info.duration)]];
-  const labels=items.map(o=>o.label+' · '+(o.estimate?(o.sizeExact?'source ':'about ')+size(o.estimate):'size after download'));
-  let tail='*Reply to this card with a number*\n'+numbered(labels).join('\n')+'\n\nConverted sizes are final after processing.';
+  const labels=items.map(o=>fileTypes[o.delivery || o.kind].icon+' '+o.label+' · '+(o.estimate?(o.sizeExact?'source ':'about ')+size(o.estimate):'size after download'));
+  let tail='*Reply with a number*\n'+numbered([...labels,...extra]).join('\n');
   if(info.verification)tail+='\n\n*Host verification required*\n'+info.verification;
-  return panel('MEDIA INFO',rows,tail,true);
+  return panel(title,rows,tail,true);
 }
-function downloadArgs(choice,dir) {
-  const args=[...baseArgs(),'--match-filter',matcher,'--max-filesize',String(cfg.maxBytes),'--no-progress','--concurrent-fragments','1',
+function downloadArgs(choice,dir,url) {
+  const args=[...baseArgs(url),'--match-filter',matcher,'--max-filesize',String(cfg.maxBytes),'--no-progress','--concurrent-fragments','2',
     '--postprocessor-args','ffmpeg:-threads 1','-f',choice.format,'-o',path.join(dir,'media.%(ext)s')];
   if(choice.kind==='audio')args.push('-x','--audio-format','mp3','--audio-quality',(choice.delivery==='ptt'?128:choice.rate)+'K');
   else args.push('--merge-output-format','mp4','--remux-video','mp4');
@@ -113,10 +145,11 @@ function downloadArgs(choice,dir) {
 }
 async function download(url,choice,dir) {
   await diskCheck(dir,Math.max(choice.estimate || 0,choice.sourceBytes || 0));
-  await run(exe,[...downloadArgs(choice,dir),'--',sourceLink(url)],{cwd:dir,timeout:30*60_000,output:512*1024});
+  const source=sourceLink(url);
+  await run(exe,[...downloadArgs(choice,dir,source),'--',source],{cwd:dir,timeout:30*60_000,output:512*1024});
   const ext=choice.kind==='audio'?'mp3':'mp4',file=path.join(dir,'media.'+ext);
   const stat=await fs.promises.stat(file).catch(()=>null);
   if(!stat?.size || stat.size>cfg.maxBytes)throw new UserError('The resulting file exceeds '+size(cfg.maxBytes)+'. Try a smaller format.');
   return {file,bytes:stat.size,ext};
 }
-module.exports={sources,sourceLink,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};
+module.exports={sources,sourceLink,resolvePost,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};

@@ -2,6 +2,7 @@
 const cfg=require('../config');
 const {cmd}=require('../utils/messages');
 const {job,run}=require('../utils/jobs');
+const {TimedMap}=require('../utils/replyEngine');
 const media=require('../utils/ytdlp');
 const uploader=require('../utils/uploader');
 const ui=require('../utils/ui');
@@ -9,6 +10,7 @@ const {size,json,UserError}=ui;
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const families={tt:'tiktok',tiktok:'tiktok',fb:'facebook',facebook:'facebook',in:'instagram',ig:'instagram',insta:'instagram',twitter:'twitter',x:'twitter',soundcloud:'soundcloud',pin:'pinterest',pinterest:'pinterest',threads:'threads'};
+const previews=new TimedMap(60,3*60_000);
 function shortInfo(info) {
   return {title:info.title,uploader:info.uploader || info.channel,duration:info.duration,webpage_url:info.webpage_url,
     thumbnail:info.thumbnail || info.thumbnails?.at(-1)?.url,view_count:info.view_count,description:String(info.description || '').slice(0,500),verification:info.verification};
@@ -20,20 +22,30 @@ function detailCard(info) {
   ],[info.description,info.webpage_url].filter(Boolean).join('\n\n'),true);
 }
 async function preview(c,url,kind) {
-  const data=await job(c,async dir=>{
+  let data=previews.get(url);
+  if(!data) data=await job(c,async dir=>{
     const raw=await media.inspect(url,dir);
-    const formats=media.choices(raw).filter(x=>!kind || x.kind===kind);
-    if(!formats.length)throw new UserError('No available format fits the '+size(cfg.maxBytes)+' upload limit.');
-    const options=kind==='video'?[...formats.map(x=>({...x,delivery:'video'})),...formats.map(x=>({...x,delivery:'document',label:x.label+' document'}))]:formats;
-    return {info:shortInfo(raw),options,cover:await uploader.thumbnail(raw)};
+    const entry={info:shortInfo(raw),formats:media.choices(raw),cover:await uploader.thumbnail(raw)};
+    if(!raw.verification)previews.set(url,entry);
+    return entry;
   });
-  const {info,options,cover}=data;
+  const {info,cover}=data;
+  const formats=data.formats.filter(x=>!kind || x.kind===kind);
+  if(!formats.length)throw new UserError('No available format fits the '+size(cfg.maxBytes)+' upload limit.');
+  const options=formats.flatMap(format=>format.kind==='video'?
+    [{...format,delivery:'video'},{...format,delivery:'document',label:format.label+' document'}]:[format]);
+  if(kind==='video')options.sort((a,b)=>Number(a.delivery==='document')-Number(b.delivery==='document'));
   const actions=options.map(option=>async next=>{
     await next.react('⬇️');
-    await job(next,async dir=>{
-      const result=await media.download(url,option,dir);
-      await uploader.upload(next,result,option,info,dir);
-    });
+    try {
+      await job(next,async dir=>{
+        const result=await media.download(url,option,dir);
+        await uploader.upload(next,result,option,info,dir,cover);
+      });
+    } catch(error) {
+      if(error.code==='FORMAT_CHANGED')previews.take(url);
+      throw error;
+    }
   });
   actions.push(next=>next.card('downloads',detailCard(info),cover));
   if(c.isOwner)actions.push(async next=>{
@@ -43,17 +55,21 @@ async function preview(c,url,kind) {
     await next.sock.sendMessage(destination,{...(cover?{image:cover,caption:detailCard(info)}:{text:detailCard(info)})});
     await next.reply('Details card posted.');
   });
-  let text=media.details(info,options);
-  const extra=[String(options.length+1).padStart(2,'0')+' ❯ Full details card'];
-  if(c.isOwner)extra.push(String(options.length+2).padStart(2,'0')+' ❯ Post details to saved channel');
-  text=text.replace('\n\nConverted sizes', '\n'+extra.join('\n')+'\n\nConverted sizes');
+  const extra=['ℹ️ Full details'];
+  if(c.isOwner)extra.push('📣 Post to saved channel');
+  const title=kind==='audio'?'🎵 SONG INFO':kind==='video'?'🎬 VIDEO INFO':'MEDIA INFO';
+  const text=media.details(info,options,title,extra);
   await c.choose('downloads',text,actions,cover);
 }
 async function source(c,arg,name) {
   const family=families[name],kind=['song','cong','play','ytmp3','ringtone'].includes(name)?'audio':['video','yt','ytmp4'].includes(name)?'video':undefined;
-  if(!arg)throw new UserError('Usage ❯ '+c.prefix+name+' <title or HTTPS link>');
-  if(/^[a-z][a-z\d+.-]*:/i.test(arg))return preview(c,media.sourceLink(arg,family),kind);
-  const rows=await job(c,dir=>media.search((family?family+' ':'')+arg,dir));
+  if(!arg)throw new UserError('Usage ❯ '+c.prefix+name+(family?' <public post link>':' <title or HTTPS link>'));
+  if(/^<?(?:[a-z][a-z\d+.-]*:|[\w.-]+\.[a-z]{2,}\/)/i.test(arg)) {
+    const url=media.sourceLink(arg,family);
+    return preview(c,await media.resolvePost(url),kind);
+  }
+  if(family)throw new UserError('Paste the public '+family+' post link after '+c.prefix+name+'.');
+  const rows=await job(c,dir=>media.search(arg,dir));
   if(!rows.length)throw new UserError('No matching public media found.');
   await c.choose('downloads',ui.panel('SEARCH RESULTS',ui.numbered(rows.map(r=>r.title+' · '+ui.time(r.duration))),
     'Reply to this card with a number to open its formats.',true),rows.map(r=>next=>preview(next,r.url,kind)));
@@ -77,11 +93,11 @@ async function testMedia(c,arg='video') {
   await c.reply('Upload test sent to this linked account’s own inbox.');
 }
 async function checkMedia(c) {
-  const values=[];
-  for(const [name,exe,args] of [['yt-dlp',process.env.YT_DLP_BIN || 'yt-dlp',['--version']],['FFmpeg','ffmpeg',['-version']],['FFprobe','ffprobe',['-version']]]) {
-    try{const v=await run(exe,args,{timeout:10_000,output:10000});values.push([name,v.split('\n')[0].slice(0,85)]);}
-    catch{values.push([name,'Missing or unavailable']);}
-  }
+  const binaries=[['yt-dlp',process.env.YT_DLP_BIN || 'yt-dlp','--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
+  const values=await Promise.all(binaries.map(async ([name,exe,flag])=>{
+    try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
+    catch{return [name,'Missing or unavailable'];}
+  }));
   values.push(['Bot','v5.1.0'],['Cookies',media.cookiesPath()?'Present on host':'Not configured'],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
     ['Upload limit',size(cfg.maxBytes)],['Active media jobs',String(require('../utils/jobs').queue.active)]);
   await c.card('settings',ui.panel('MEDIA DIAGNOSTICS',values,'Use '+c.prefix+'testmedia all to check uploads independently of YouTube.'));

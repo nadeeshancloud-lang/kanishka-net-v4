@@ -18,10 +18,13 @@ class JobQueue {
 }
 const queue=new JobQueue(cfg.jobs);
 function failure(stderr) {
-  if(/confirm.*not a bot|sign in to confirm|login_required|cookies.*needed/i.test(stderr))
+  if(/confirm.*not a bot|sign in to confirm|\[youtube[^\]]*\].*(login_required|cookies.*needed)/i.test(stderr))
     return new UserError('YouTube requires verification for this host. Add your own Netscape cookies file at data/cookies.txt on the host, then retry. Use .checkmedia for the host diagnosis.','YOUTUBE_AUTH');
+  if(/unsupported url/i.test(stderr))return new UserError('This link has no supported video extractor. Try the original public video or Reel link.','UNSUPPORTED_LINK');
+  if(/login_required|login is required|requires login|login to view|log in|cookies.*needed/i.test(stderr))
+    return new UserError('The platform requires a sign-in to open this post. Try a public video that plays while signed out.','SOURCE_LOGIN');
   if(/HTTP Error 403|status code 403|Forbidden/i.test(stderr))
-    return new UserError('The source denied this download (403). Check the host cookies, current yt-dlp and any required PO token. Use .checkmedia.','SOURCE_403');
+    return new UserError('The platform denied the media request (403). Try the original public video link. Use .checkmedia for host diagnostics.','SOURCE_403');
   if(/requested format.*not available/i.test(stderr))return new UserError('This format changed at the source. Open a new media card and select again.','FORMAT_CHANGED');
   if(/no space left|ENOSPC/i.test(stderr))return new UserError('The host has insufficient temporary disk space.','DISK_FULL');
   if(/not available in your country|geo.restricted/i.test(stderr))return new UserError('This source is unavailable in the host’s region.','SOURCE_REGION');

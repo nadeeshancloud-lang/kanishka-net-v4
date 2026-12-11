@@ -35,7 +35,7 @@ async function ai(c,arg,name) {
 }
 module.exports={section:'studio',identityAnswer,commands:[
   cmd('ai ask gemini gpt groq code','Ask Kanishka MD',ai),
-  {...cmd('vv rvo','Request a sender-approved copy',media.requestShare,'owner'),section:'settings'},
+  {...cmd('vv rvo','Save your regular media or request a sender-approved copy',media.requestShare,'owner'),section:'settings'},
   {...cmd('share','Approve a requested media copy',media.acceptShare),section:'tools'},
   {...cmd('save vvh','Save your own regular attachment',async c=>{
     const direct=ordinary(c.raw);

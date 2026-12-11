@@ -59,7 +59,11 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
       send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),
       reply:body=>send(who.chat,{text:footer(String(body).slice(0,14500))},msg)};
-    ctx.react=async text=>{if(settings.value.reactions)await sock.sendMessage(ctx.chat,{react:{text,key}}).catch(()=>{});};
+    // Keep reactions ordered while allowing the command to start before WhatsApp acknowledges them.
+    let reaction=Promise.resolve();
+    ctx.react=text=>{
+      if(settings.value.reactions) reaction=reaction.then(()=>sock.sendMessage(ctx.chat,{react:{text,key}})).catch(()=>{});
+    };
     ctx.card = (kind,caption,cover)=>card(ctx.send,settings.value.banners,kind,caption,cover);
     ctx.choose = async (kind,caption,actions,cover) => {
       const result = await ctx.card(kind,caption,cover);
@@ -82,7 +86,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
     const command = body.startsWith(s.prefix) ? body.slice(s.prefix.length).match(/^(\S+)(?:\s+([\s\S]*))?$/) : null;
     const name = command?.[1].toLowerCase(), share = name==='share' && ctx.actor.some(id=>shares.get(ctx.chat+'/'+id));
     if (!allowMode(s.mode,ctx) && !share) return;
-    if (s.autoRead && !key.fromMe) await sock.readMessages([key]).catch(()=>{});
+    if (s.autoRead && !key.fromMe) void sock.readMessages([key]).catch(()=>{});
     if (!ctx.isOwner && (command || s.autoAI || ctx.quoteId)) {
       const r = rates.get(ctx.sender) || {count:0,until:Date.now()+10_000};
       if (r.until<Date.now()) { r.count=0; r.until=Date.now()+10_000; }
@@ -100,7 +104,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       await react(settings.value.reactionEmoji);
     } catch (err) {
       await react('❌');
-      await ctx.reply(panel('REQUEST FAILED',[[err.code || 'Error',err instanceof UserError?err.message:'The request could not be completed. Try again shortly.']]));
+      await ctx.reply(panel('REQUEST FAILED',[['Reason',err instanceof UserError?err.message:'The request could not be completed. Try again shortly.']]));
       if (!(err instanceof UserError)) console.error('Command failed:',name || 'reply',err.name);
     }
   }

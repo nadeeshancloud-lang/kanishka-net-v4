@@ -15,7 +15,7 @@ async function thumbnail(info={},file,dir) {
   try {
     const url=new URL(info.thumbnail || info.thumbnails?.at(-1)?.url);
     if(url.protocol==='https:' && !url.username && !url.password && !url.port && allowed.test(url.hostname)){
-      const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(6000)});
+      const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(2500)});
       if(r.ok && Number(r.headers.get('content-length'))<2_000_000){
         const chunks=[];let used=0;
         for await(const chunk of r.body){used+=chunk.length;if(used>2_000_000)break;chunks.push(chunk);}
@@ -37,7 +37,8 @@ async function thumbnail(info={},file,dir) {
       const cover=await sharp(source,{limitInputPixels:16_000_000}).rotate().resize(300,300,{fit:'cover'}).jpeg({quality}).toBuffer();
       if(cover.length<40000)return cover;
     }
-    return await sharp(source).resize(240,240,{fit:'cover'}).jpeg({quality:30}).toBuffer();
+    const cover=await sharp(source).resize(240,240,{fit:'cover'}).jpeg({quality:30}).toBuffer();
+    return cover.length<40000?cover:undefined;
   }catch{return undefined;}
 }
 async function probe(file,dir) {
@@ -64,48 +65,50 @@ async function prepare(result,choice,dir) {
   if(choice.delivery==='ptt') {
     file=path.join(dir,'voice.ogg');ext='ogg';
     await run('ffmpeg',['-nostdin','-loglevel','error','-i',result.file,'-vn','-c:a','libopus','-b:a','64k','-threads','1',file],{cwd:dir,timeout:15*60_000});
-    meta=await probe(file,dir);
   } else if(choice.kind==='video') {
     file=path.join(dir,'playable.mp4');ext='mp4';
     const videoCodec=meta.video?.codec_name==='h264'?['-c:v','copy']:['-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p'];
     const audioCodec=!meta.audio || meta.audio.codec_name==='aac'?['-c:a','copy']:['-c:a','aac','-b:a','128k'];
     await run('ffmpeg',['-nostdin','-loglevel','error','-i',result.file,'-map','0:v:0','-map','0:a:0?',...videoCodec,...audioCodec,
       '-movflags','+faststart','-threads','1',file],{cwd:dir,timeout:30*60_000});
-    meta=await probe(file,dir);
   }
   const bytes=(await fs.stat(file)).size;
   if(!bytes || bytes>cfg.maxBytes)throw new ui.UserError('The processed file exceeds '+ui.size(cfg.maxBytes)+'. Select a smaller format.');
   return {...result,file,ext,bytes,meta,waveform:choice.delivery==='ptt'?await waveform(file,meta.duration,dir):undefined};
 }
-function caption(info,choice,result) {
-  return ui.panel(choice.kind==='audio'?'AUDIO FILE':'VIDEO FILE',[
-    ['Title',String(info.title || 'Media').slice(0,180)],['Quality',choice.label],
+function caption(info,choice,result,delivery) {
+  const type=ui.fileTypes[delivery || choice.delivery || choice.kind];
+  return ui.panel(type.icon+' '+type.title,[
+    ['Title',String(info.title || 'Media').slice(0,180)],['Format',choice.label],
     ['Duration',ui.time(result.meta?.duration || info.duration)],
     ['Size',ui.size(result.bytes)+' ('+result.bytes.toLocaleString('en-US')+' bytes)']
   ],'',true);
 }
 function payload(info,choice,result,cover) {
-  const name=filename(info.title,choice.label,result.ext),body=caption(info,choice,result);
+  const asDocument=choice.delivery==='document' || (choice.kind==='video' && result.bytes>INLINE_LIMIT);
+  const name=filename(info.title,choice.label,result.ext);
+  const body=caption(info,choice,result,asDocument?'document':undefined);
   const common={fileName:name,fileLength:result.bytes,...(cover?{jpegThumbnail:cover}:{})};
-  if(choice.delivery==='document' || (choice.kind==='video' && result.bytes>INLINE_LIMIT))
+  if(asDocument)
     return {...common,document:{url:result.file},mimetype:choice.kind==='audio'?'audio/mpeg':'video/mp4',caption:body};
   if(choice.kind==='video')return {...common,video:{url:result.file},mimetype:'video/mp4',caption:body,seconds:Math.round(result.meta.duration)};
   if(choice.delivery==='ptt')return {audio:{url:result.file},mimetype:'audio/ogg; codecs=opus',ptt:true,seconds:Math.round(result.meta.duration),waveform:result.waveform};
   return {audio:{url:result.file},mimetype:'audio/mpeg',ptt:false,fileName:name,seconds:Math.round(result.meta.duration),
-    contextInfo:{externalAdReply:{title:String(info.title || 'Audio').slice(0,100),
-      body:'Kanishka NET · '+ui.size(result.bytes)+' · '+result.bytes+' bytes',mediaType:1,renderLargerThumbnail:true,
+    contextInfo:{externalAdReply:{title:'🎵 '+String(info.title || 'Audio').slice(0,96),
+      body:'MP3 · '+ui.time(result.meta.duration)+' · '+ui.size(result.bytes),mediaType:1,renderLargerThumbnail:true,
       ...(cover?{thumbnail:cover}:{}),sourceUrl:info.webpage_url}}};
 }
-async function upload(c,result,choice,info,dir) {
+async function upload(c,result,choice,info,dir,previewCover) {
   const ready=await prepare(result,choice,dir);
-  const cover=await thumbnail(info,ready.file,dir);
+  const cover=previewCover || (choice.delivery==='ptt'?undefined:await thumbnail(info,ready.file,dir));
   await c.react('⬆️');
   const content=payload(info,choice,ready,cover);
   try{return await c.send(content);}
   catch(error){
     // A document also delivers playable media rejected by the inline media validator.
-    if(!content.video && !content.audio || content.ptt)throw error;
-    await c.send({...payload(info,{...choice,delivery:'document'},ready,cover),caption:caption(info,choice,ready)});
+    const status=Number(error?.output?.statusCode || error?.statusCode || error?.response?.status);
+    if((!content.video && !content.audio) || content.ptt || ![400,413,415].includes(status))throw error;
+    return c.send(payload(info,{...choice,delivery:'document'},ready,cover));
   }
 }
 module.exports={INLINE_LIMIT,filename,thumbnail,probe,waveform,prepare,payload,caption,upload};

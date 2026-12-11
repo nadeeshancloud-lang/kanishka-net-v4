@@ -6,7 +6,8 @@ const {pipeline}=require('node:stream/promises');
 const cfg=require('../config');
 const {ordinary}=require('./messages');
 const {run,job}=require('./jobs');
-const {UserError}=require('./ui');
+const {UserError,fileTypes,panel,size}=require('./ui');
+const {INLINE_LIMIT}=require('./uploader');
 async function inputFile(media,dir) {
   if (!media || Number(media.node.fileLength)>cfg.maxBytes) throw new UserError('Use a regular attachment within the media size limit.');
   const {downloadContentFromMessage}=await import('@whiskeysockets/baileys');
@@ -27,16 +28,21 @@ async function sendCopy(c,media) {
   if (!media || !['image','video'].includes(media.type)) throw new UserError('Send a regular photo or video with this command as its caption.');
   return job(c,async dir=>{
     const file=await inputFile(media,dir);
-    await c.selfSend({[media.type]:{url:file},caption:'Shared with Kanishka MD'});
+    const bytes=(await fs.promises.stat(file)).size;
+    const asDocument=media.type==='video' && bytes>INLINE_LIMIT;
+    const kind=asDocument?'document':media.type, type=fileTypes[kind];
+    const caption=panel(type.icon+' '+type.title,[['Size',size(bytes)]],'Saved to Kanishka MD.',true);
+    await c.selfSend({[kind]:{url:file},caption,...(asDocument?{mimetype:'video/mp4',fileName:'Kanishka MD shared video.mp4'}:{})});
     await c.reply('Saved in the linked account’s private inbox.');
   });
 }
 async function requestShare(c) {
-  if (!c.quoteId) throw new UserError('Reply to the sender’s message to request a shareable copy.');
+  if (!c.quoteId) throw new UserError('Reply to your regular photo or video to save it, or reply to another sender to request a new copy.');
+  if(c.myIds.includes(c.quoteSender) || (!c.group && c.myIds.includes(c.chat)))return sendCopy(c,ordinary(c.quoted));
   const target=c.quoteSender || (!c.group && c.chat!==c.self ? c.chat : '');
   if (!target || c.myIds.includes(target)) throw new UserError('Reply to another sender’s message.');
-  c.shares.set(c.chat+'/'+target,true);
   await c.reply('The owner would like a copy in their private Kanishka MD inbox. If you agree, send a new regular photo or video here with '+c.prefix+'share as its caption within five minutes.');
+  c.shares.set(c.chat+'/'+target,true);
 }
 async function acceptShare(c) {
   const key=(c.actor || [c.sender]).map(id=>c.chat+'/'+id).find(id=>c.shares.get(id));
@@ -64,7 +70,10 @@ async function convert(c,arg,name) {
     const stat=await fs.promises.stat(out);
     if (!stat.size || stat.size>=cfg.maxBytes || (recipe.kind==='sticker' && stat.size>500*1024)) throw new UserError('The converted file is too large. Try a shorter or smaller attachment.');
     const extra=recipe.kind==='audio'?{mimetype:recipe.ext==='ogg'?'audio/ogg; codecs=opus':'audio/mpeg',ptt:key==='tovn'}:{};
-    await c.send({[recipe.kind]:{url:out},...extra});
+    const visual=['image','video'].includes(recipe.kind);
+    const type=fileTypes[recipe.kind];
+    const caption=visual?panel(type.icon+' '+type.title,[['Format',recipe.ext.toUpperCase()],['Size',size(stat.size)]],'',true):undefined;
+    await c.send({[recipe.kind]:{url:out},...(visual?{caption}:{}),...extra});
   });
 }
 module.exports={pick,inputFile,sendCopy,requestShare,acceptShare,convert};

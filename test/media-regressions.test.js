@@ -46,6 +46,9 @@ test('cookie path is supplied as an argument and never read as a command',async 
   await fs.writeFile(file,'# Netscape HTTP Cookie File\n');
   process.env.YT_DLP_COOKIES=file;const args=yt.baseArgs();
   assert.equal(args[args.indexOf('--cookies')+1],file);
+  for(const url of ['https://www.instagram.com/reel/test/','https://www.tiktok.com/@test/video/123','https://www.facebook.com/reel/123']) {
+    assert.ok(!yt.baseArgs(url).includes('--cookies'));
+  }
   await fs.writeFile(file,'broken');assert.throws(()=>yt.baseArgs(),/Netscape/);
 });
 test('song card offers audio, Opus voice and MP3 document with size qualification',()=>{
@@ -59,9 +62,30 @@ test('large video becomes a document and PTT carries its real waveform',()=>{
   const result={file:'/tmp/clip.mp4',ext:'mp4',bytes:65*1024*1024,meta:{duration:60}};
   const doc=uploader.payload({title:'A / test'},{kind:'video',label:'720p'},result,Buffer.from('thumb'));
   assert.ok(doc.document);assert.ok(doc.jpegThumbnail);assert.match(doc.fileName,/KanishkaNet\.mp4$/);
+  assert.match(doc.caption,/📄 DOCUMENT/);
+  const inline=uploader.payload({title:'Test'},{kind:'video',label:'720p'},{...result,bytes:1024});
+  assert.match(inline.caption,/🎬 VIDEO/);
   assert.doesNotMatch(doc.fileName,/[\\/:*?"<>|]/);assert.doesNotMatch(doc.caption,/get app:/);
   const voice=uploader.payload({title:'Voice'},{kind:'audio',delivery:'ptt'}, {...result,waveform:new Uint8Array(64)},Buffer.alloc(10));
   assert.equal(voice.ptt,true);assert.equal(voice.waveform.length,64);
+});
+test('short social share links stay within their platform and use canonical reel URLs',async t=>{
+  const request=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:302,headers:{location:'https://www.facebook.com/reel/123?mibextid=test'}}));
+  assert.equal(await yt.resolvePost('fb.watch/test/'),'https://www.facebook.com/reel/123');
+  assert.equal(request.mock.calls[0].arguments[1].redirect,'manual');
+  request.mock.mockImplementation(async()=>new Response(null,{status:302,headers:{location:'https://other.test/reel/123'}}));
+  await assert.rejects(yt.resolvePost('fb.watch/test/'),/public HTTPS link/);
+  assert.equal(yt.sourceLink('instagram.com/reel/VideoId/?igsh=test','instagram'),'https://www.instagram.com/reel/VideoId/');
+  assert.match(yt.baseArgs().at(-1),/vm\\\.tiktok/);
+});
+test('vertical and silent videos remain selectable and compatible downloads take priority',()=>{
+  const formats=[
+    {format_id:'vertical',width:1080,height:1920,vcodec:'avc1',acodec:'mp4a',ext:'mp4',tbr:200},
+    {format_id:'slow',width:1080,height:1920,vcodec:'vp9',acodec:'opus',ext:'webm',tbr:400},
+    {format_id:'silent',width:720,height:1280,vcodec:'avc1',acodec:'none',ext:'mp4'}
+  ];
+  const videos=yt.choices({duration:5,formats}).filter(x=>x.kind==='video');
+  assert.deepEqual(videos.map(x=>[x.height,x.format]),[[720,'silent'],[1080,'vertical']]);
 });
 test('system cards have the app footer and media captions have the clean footer',()=>{
   assert.match(ui.connected({prefix:'.',mode:'private'},10),/Kanishka MD connected/);

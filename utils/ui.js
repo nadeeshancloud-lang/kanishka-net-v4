@@ -5,7 +5,12 @@ const cfg = require('../config');
 const cards = {menu:'banner',connected:'connected',downloads:'downloads',movies:'movies',studio:'studio',tools:'tools',groups:'groups',settings:'settings',games:'games'};
 const signature = '> *© ᴋᴀɴɪꜱʜᴋᴀ ɴᴇᴛ • ᴘʀᴏ*';
 const appLink = 'get app: https://www.clip7.online/app';
-const header = '乂  *ＫＡＮＩＳＨＫＡ  ＮＥＴ*  \`v5.1\`';
+const header = '*KANISHKA NET*  ·  v5.1';
+const fileTypes = {
+  video:{ icon:'🎬', title:'VIDEO' }, audio:{ icon:'🎵', title:'AUDIO' },
+  document:{ icon:'📄', title:'DOCUMENT' }, ptt:{ icon:'🎙️', title:'VOICE NOTE' },
+  image:{ icon:'🖼️', title:'PHOTO' }, sticker:{ icon:'🎨', title:'STICKER' }
+};
 function size(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return 'unknown';
   if (bytes < 1024) return bytes + ' B';
@@ -54,4 +59,4 @@ async function json(url,options={}) {
   if(!response.ok)throw new UserError(response.status===429?'The provider is busy. Try again shortly.':'The provider could not complete this request ('+response.status+').');
   return response.json();
 }
-module.exports={cards,size,time,card,json,UserError,header,signature,footer,panel,numbered,connected};
+module.exports={cards,fileTypes,size,time,card,json,UserError,header,signature,footer,panel,numbered,connected};

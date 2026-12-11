@@ -39,14 +39,14 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 | --- | --- |
 | `.menu`, `.menu downloads`, `.allmenu` | Category banners, numbered replies and the installed commands with their aliases |
 | `.song TITLE`, `.video URL`, `.yts TITLE`, `.dl URL` | Pick a search result, then MP3 bitrate or available MP4 resolution. A completed upload includes the exact byte count. |
-| `.tt`, `.fb`, `.ig`, `.x`, `.soundcloud`, `.pin` + public URL | Audio or video formats the source actually offers |
+| `.tt`, `.fb`, `.in` / `.ig`, `.x`, `.soundcloud`, `.pin` + public video URL | Available audio and video formats. For a share link that redirects to sign-in, paste the original public video or Reel URL. |
 | `.movie TITLE`, `.series TITLE`, `.trailer TITLE` | Family-rated catalogue results, year, genre, official listing and trailer where available |
 | `.vision`, `.ocr`, `.imagine` | Gemini image description, text reading and image generation with a configured Gemini key. These commands send the selected photo or prompt to Google. |
 | `.hd`, `.pdf`, `.ss`, `.news` | Enhance a regular photo, export it as a one-page PDF, request a public website preview, or read Sri Lankan headlines. Website previews use WordPress mShots. |
 | `.remind 15 Take a break`, `.reminders`, `.cancelreminder ID` | The owner schedules private reminders that survive restarts. |
 | `.owner`, `.ai Who made you?` | Kanishka MD identifies its creator locally, including without an API key |
 | `.ai QUESTION`, `.groq QUESTION` | Sinhala or English AI answers with a configured Gemini or Groq key |
-| `.vv`, `.share`, `.save` | The owner requests a copy. The named sender can approve by sending a **new regular** photo or video with the share caption within five minutes. Delivery goes to the linked account’s own inbox. |
+| `.vv`, `.share`, `.save` | Reply to your own regular photo or video with `.vv` to save it to the linked account's inbox. For someone else's media, `.vv` asks them to send a new regular photo or video with `.share` as its caption within five minutes. |
 | `.settings`, `.mode`, `.autostatus` | Per-account owner controls, including status views, reactions and prefix |
 | `.ginfo`, `.poll`, `.mute`, `.antilink`, `.welcome` | Group information, polls and admin-checked group management |
 | `.sticker`, `.tomp3`, `.tovn`, `.tts`, `.qr`, `.logo` | Convert regular attachments, create a voice note, QR or text graphic |
@@ -59,7 +59,7 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 
 Baileys is pinned to 7.2.0. An older 6.7.24 connection could authenticate but fail sending with `bad-request`. The existing Codespace session now sends MP3 audio, MP3 document, Opus voice note and MP4 video successfully. Its connection card was also delivered. The Linux container checks cover QR negotiation, codec conversion and 43 command and transport tests.
 
-Commands react immediately, then use the download, upload and completion reactions. Song cards offer MP3 audio, MP3 document and Opus voice-note delivery. Videos above 64 MiB automatically use document delivery. Downloads and conversions use temporary disk files with a free-space check.
+Commands start without waiting for reaction acknowledgements. Media cards display separate icons for video, audio, voice notes and documents. Reopening a recently inspected URL reuses its metadata and cover, and choosing a format reuses the cover for delivery. Compatible MP4 streams are preferred at each resolution. Videos above 64 MiB use document delivery. Downloads and conversions use temporary disk files with a free-space check.
 
 For a live upload test on your already linked host, run `node index.js --test-upload all` while that session's regular bot process is stopped. It sends a generated two-second clip as audio, document, voice note and video to the linked account's own inbox, prints the WhatsApp message IDs and exits. From WhatsApp, the owner can run `.testmedia all` and `.checkmedia`.
 
