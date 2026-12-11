@@ -31,13 +31,15 @@ async function sendCopy(c,media) {
     const bytes=(await fs.promises.stat(file)).size;
     const asDocument=media.type==='video' && bytes>INLINE_LIMIT;
     const kind=asDocument?'document':media.type, type=fileTypes[kind];
-    const caption=panel(type.icon+' '+type.title,[['Size',size(bytes)],['Sender',c.quoteSender || c.sender],['Chat',c.chat]],'Saved to Kanishka MD.',true);
+    const caption=panel(type.icon+' '+type.title,[['Size',size(bytes)],['Sender',c.msg?.key?.fromMe && ordinary(c.raw) ? c.sender : c.quoteSender || c.sender],['Chat',c.chat]],'Saved to Kanishka MD.',true);
     await c.selfSend({[kind]:{url:file},caption,...(asDocument?{mimetype:'video/mp4',fileName:'Kanishka MD shared video.mp4'}:{})});
     if(!c.isOwner)await c.reply('Saved in the linked account’s private inbox.');
   });
 }
 async function requestShare(c) {
-  if (!c.quoteId) throw new UserError('Reply to your regular photo or video to save it, or reply to another sender to request a new copy.');
+  const attached=ordinary(c.raw);
+  if (c.msg.key.fromMe && attached && ['image','video'].includes(attached.type)) return sendCopy(c,attached);
+  if (!c.quoteId) throw new UserError('Use this command as the caption of your own regular photo or video, or reply to another sender to request a new copy.');
   if(c.myIds.includes(c.quoteSender) || (!c.group && c.myIds.includes(c.chat)))return sendCopy(c,ordinary(c.quoted));
   const target=c.quoteSender || (!c.group && c.chat!==c.self ? c.chat : '');
   if (!target || c.myIds.includes(target)) throw new UserError('Reply to another sender’s message.');

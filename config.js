@@ -48,9 +48,9 @@ function writeJson(file, value) {
     fs.renameSync(temp, file);
   } finally { fs.rmSync(temp, { force:true }); }
 }
-function settingsStore(directory) {
+function settingsStore(directory,{inheritDefaults=true}={}) {
   const file = path.join(directory, 'settings.json');
-  let value = settingsFrom(readJson(file, undefined) ?? readJson(path.join(STATE,'data','settings.json'), {}));
+  let value = settingsFrom(readJson(file, undefined) ?? (inheritDefaults ? readJson(path.join(STATE,'data','settings.json'), {}) : {}));
   return { get value() { return value; },
     update(patch) { const next = settingsFrom({ ...value, ...patch }); writeJson(file,next); value = next; return next; } };
 }

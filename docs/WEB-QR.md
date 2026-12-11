@@ -80,7 +80,7 @@ For a phone pairing code:
 
 Response: 202 with id, a random per-request token, status and expiresAt. Give only those ticket values to the initiating browser. Poll GET /api/pairings/ID with Authorization: Bearer TICKET_TOKEN every two seconds. It supplies a QR image data URL or pairing code when ready, then status connected.
 
-The admin token cannot read someone else's ticket, and a ticket cannot create sessions. No session credentials are returned. The complete UI and proxy are web/pair.html, web/pair.js and examples/qr-web.js. The proxy keeps the admin token off the frontend and includes same-origin checks and bounded per-IP creation limits. Add your website's normal login and account limits before exposing a public service.
+To cancel a pending pairing, send DELETE to the same ticket URL with the ticket token. A linked device is managed in WhatsApp. The admin token cannot read someone else's ticket, and a ticket cannot create sessions. No session credentials are returned. The complete UI and proxy are web/pair.html, web/pair.js and examples/qr-web.js. The proxy keeps the admin token off the frontend and includes same-origin checks and bounded per-IP creation limits. Add your website's normal login and account limits before exposing a public service.
 
 ## Capacity and lifetime
 
@@ -103,7 +103,7 @@ The welcome card is sent once per pairing identity and this v2 revision. Transie
 .forward 947XXXXXXXX@s.whatsapp.net Hello
 ~~~
 
-Use .settings for all toggles. .antimsg on ignores other contacts' ordinary DMs even with AI enabled. .mode private restricts bot interactions to owners. AI sends submitted text to the configured provider.
+Use .privacy to review the active automation options and .settings to change them. A website-linked session uses its own owner and settings. .antimsg on ignores other contacts' ordinary DMs even with AI enabled. .mode private restricts bot interactions to owners. AI sends submitted text to the configured provider.
 
 ## Verify on your actual host
 

@@ -15,12 +15,13 @@ async function handle(req,res){
     res.setHeader('Cache-Control','no-store');return fs.createReadStream(path.join(root,'web',req.url==='/'?'pair.html':'pair.js')).pipe(res);
   }
   const creation=req.method==='POST'&&req.url==='/connect';
-  const status=req.method==='GET'&&/^\/connect\/[0-9a-f]{32}$/.test(req.url||'');
-  if(!creation&&!status)return send(res,404,{error:'Not found.'});
+  const ticket=['GET','DELETE'].includes(req.method)&&/^\/connect\/[0-9a-f]{32}$/.test(req.url||'');
+  if(!creation&&!ticket)return send(res,404,{error:'Not found.'});
+  if((creation||req.method==='DELETE') && req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)
+    return send(res,403,{error:'Origin not allowed.'});
   let body;
   if(creation){
     if(!req.headers['content-type']?.startsWith('application/json'))return send(res,415,{error:'Use JSON.'});
-    if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(res,403,{error:'Origin not allowed.'});
     const ip=req.socket.remoteAddress,now=Date.now(),rate=limits.get(ip);
     if(rate&&now<rate.until&&rate.count>=4)return send(res,429,{error:'Wait a minute before trying again.'});
     if(limits.size>1000)for(const [key,value]of limits)if(value.until<=now)limits.delete(key);

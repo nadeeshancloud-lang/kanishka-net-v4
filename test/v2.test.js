@@ -20,7 +20,7 @@ test('v2 menu matches the requested branded layout, has live counts and preserve
   const h=harness();await h.run('.menu');
   const text=h.events.find(e=>e.payload?.caption).payload.caption;
   assert.match(text,/乂  \*𝗞𝗔𝗡𝗜𝗦𝗛𝗞𝗔 𝗡𝗘𝗧\*  ·  \x60v2\x60/);
-  assert.match(text,/╭──「 ⚡ \*𝗠𝗔𝗜𝗡 𝗠𝗘𝗡𝗨\* 」/);
+  assert.match(text,/╭──「  \*𝗠𝗔𝗜𝗡 𝗠𝗘𝗡𝗨\* 」/);
   assert.match(text,/│ ◦ \*ᴜꜱᴇʀ\* : \x60Kanishka\x60/);
   assert.match(text,/get app: https:\/\/www\.clip7\.online\/app$/);
   assert.doesNotMatch(text,/Movies|𝗠𝗼𝘃𝗶𝗲/);
@@ -146,4 +146,56 @@ test('creator identity does not hijack unrelated questions about other inventors
   assert.equal(identityAnswer('Who created Python?'),undefined);
   assert.equal(identityAnswer('Who made the first airplane?'),undefined);
   assert.match(identityAnswer('Who made you?'),/AmilaKanishka/);
+});
+
+
+test('web sessions ignore the host owner override',async t=>{
+  const previous=process.env.OWNER_NUMBER;
+  process.env.OWNER_NUMBER=other.split('@')[0];
+  t.after(()=>{
+    if(previous===undefined)delete process.env.OWNER_NUMBER;
+    else process.env.OWNER_NUMBER=previous;
+  });
+  const {identity}=require('../utils/messages');
+  const sock={user:{id:self}};
+  const inbound={key:{id:'owner-override',remoteJid:other,fromMe:false}};
+  assert.equal(identity(sock,inbound).isOwner,true);
+  assert.equal(identity(sock,inbound,{allowConfiguredOwner:false}).isOwner,false);
+  const local={key:{remoteJid:self,fromMe:true}};
+  assert.equal(identity(sock,local,{allowConfiguredOwner:false}).isOwner,true);
+});
+
+test('pairing cancellation requires the ticket and frees the pending slot',async t=>{
+  let stopped=0;
+  const h=await pairing(t,{max:1,createSession:async()=>()=>{stopped++;}});
+  const start=()=>fetch(h.base+'/api/pairings',{method:'POST',headers:{Authorization:'Bearer '+h.token},body:JSON.stringify({consent:true})});
+  const first=await start();
+  const ticket=await first.json();
+  const endpoint=h.base+'/api/pairings/'+ticket.id;
+  assert.equal(first.status,202);
+  assert.equal((await start()).status,429);
+  assert.equal((await fetch(endpoint,{method:'DELETE',headers:{Authorization:'Bearer '+h.token}})).status,404);
+  const result=await fetch(endpoint,{method:'DELETE',headers:{Authorization:'Bearer '+ticket.token}});
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).status,'cancelled');
+  assert.equal(stopped,1);
+  assert.equal((await start()).status,202);
+});
+
+test('a linked device cannot be cancelled with a website ticket',async t=>{
+  const h=await pairing(t);
+  const response=await fetch(h.base+'/api/pairings',{method:'POST',headers:{Authorization:'Bearer '+h.token},body:JSON.stringify({consent:true})});
+  const ticket=await response.json();
+  h.states[0].onState({status:'connected'});
+  h.states[0].onState({status:'reconnecting'});
+  const result=await fetch(h.base+'/api/pairings/'+ticket.id,{method:'DELETE',headers:{Authorization:'Bearer '+ticket.token}});
+  assert.equal(result.status,409);
+});
+
+test('delete notices can recover a message still waiting in the command queue',async()=>{
+  const h=harness({antiDelete:true});
+  const original={key:{id:'waiting',remoteJid:other,fromMe:false},message:{conversation:'queued note'}};
+  h.router.observe(original);
+  await h.router.update([{key:original.key,update:{messageStubType:1}}]);
+  assert.ok(h.events.some(e=>e.chat===self && e.payload?.text?.includes('queued note')));
 });

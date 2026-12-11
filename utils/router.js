@@ -32,13 +32,16 @@ async function authorise(entry,ctx) {
     }
   }
 }
-function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, sharedTransport) {
+function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, sharedTransport, identityOptions) {
   const choices = new Choices(), shares = new TimedMap(100,5*60_000), seen = new TimedMap(2500,15*60_000), rates = new TimedMap(500,10_000);
   const wire=sharedTransport || transport(sock);
   const outbound=wire.outgoing;
   const send=(chat,payload,quote,options={})=>wire.send(chat,payload,{...(quote?{quoted:quote}:{}),...options});
   const history=require('./archive').archive(sock,settings,(chat,payload)=>send(chat,payload));
-  async function handle(msg) {
+  const observe=msg=>{
+    if(msg?.key?.id && !outbound.get(msg.key.id))history.observe(msg);
+  };
+  async function handle(msg,{observed=false}={}) {
     const key = msg?.key;
     if (!key?.id || !sock.user || !msg.message || outbound.get(key.id)) return;
     const fingerprint = [key.remoteJid,key.participant || '',key.id,key.fromMe?'1':'0'].join('/');
@@ -59,13 +62,13 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
         await history.recover({...target,remoteJid:key.remoteJid});
       return;
     }
-    history.observe(msg);
-    const who = identity(sock,msg);
+    if(!observed)history.observe(msg);
+    const who = identity(sock,msg,identityOptions);
     if (!who.sender || (!who.group && !direct(who.chat))) return;
     const c = raw.context, s = settings.value;
     const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,reminders,
       prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
-      send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),
+      send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),sendTo:(chat,payload)=>send(chat,payload),
       reply:body=>send(who.chat,{text:footer(String(body).slice(0,14500))},msg)};
     // Keep reactions ordered while allowing the command to start before WhatsApp acknowledges them.
     let reaction=Promise.resolve();
@@ -132,7 +135,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
   async function update(updates){
     for(const row of updates||[])if(row.update?.messageStubType===1 && row.key?.id)await history.recover(row.key);
   }
-  return {handle,send,wire,update};
+  return {handle,observe,send,wire,update};
 }
 function createInbox(handle,onError=()=>{}) {
   // Keep status receipts moving when a normal command is waiting on a media upload.

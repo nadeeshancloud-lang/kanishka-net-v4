@@ -10,3 +10,4 @@ qr.png
 *.log
 data/cookies.txt
 data/*.tmp
+data/*-cookies.txt

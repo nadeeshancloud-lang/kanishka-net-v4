@@ -21,12 +21,12 @@ function ordinary(part) {
     if (node && !node.viewOnce) return {type,node};
   }
 }
-function identity(sock,msg) {
+function identity(sock,msg,{allowConfiguredOwner=true}={}) {
   const key = msg.key, me = jid(sock.user?.id), myLid = jid(sock.user?.lid);
   const chat = jid(key.remoteJid), group = chat.endsWith('@g.us');
   const ids = key.fromMe ? [me,myLid] : group ? [key.participant,key.participantAlt] : [key.remoteJid,key.remoteJidAlt];
   const actor = [...new Set(ids.map(jid).filter(direct))];
-  const ownerNumber = process.env.OWNER_NUMBER?.trim();
+  const ownerNumber = allowConfiguredOwner ? process.env.OWNER_NUMBER?.trim() : undefined;
   const configured = /^\+?[1-9]\d{6,14}$/.test(ownerNumber || '') ? ownerNumber.replace('+','')+'@s.whatsapp.net' : '';
   return {chat,group,self:me,myIds:[me,myLid].filter(Boolean),sender:actor[0],actor,
     isOwner:Boolean(key.fromMe || actor.some(id=>id===me || id===myLid || (configured && id===configured)))};

@@ -9,3 +9,4 @@ temp
 qr.png
 *.log
 data/cookies.txt
+data/*-cookies.txt

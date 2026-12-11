@@ -35,7 +35,7 @@ async function menu(c,arg){
     ui.fields([['Uptime',ui.time(process.uptime())],['Prefix','[ '+c.prefix+' ]']]);
   const labels=groups.map(id=>'*'+ui.bold(c.catalog.sections[id])+'*');
   labels.push('*'+ui.bold('All Commands')+'*');
-  const text=ui.footer(ui.header+'\n\n'+ui.box('⚡ *'+ui.bold('MAIN MENU')+'*',details)+'\n\n'+
+  const text=ui.footer(ui.header+'\n\n'+ui.box(' *'+ui.bold('MAIN MENU')+'*',details)+'\n\n'+
     ui.box('🗂️ *'+ui.bold('CATEGORIES')+'*',ui.numbered(labels).join('\n'))+'\n\n'+ui.choiceHint(labels.length)+
     '\n> _Reusable for '+CHOICE_MINUTES+' minutes._');
   await c.choose('menu',text,[...groups.map(id=>next=>section(next,id)),next=>next.invoke('allmenu')]);
@@ -73,10 +73,10 @@ async function forward(c,arg){
   const [target,...rest]=arg.trim().split(/\s+/),text=rest.join(' ');
   if(!/^(?:[1-9]\d{6,14}@s\.whatsapp\.net|\d+@lid|[0-9-]+@g\.us|\d+@newsletter)$/.test(target))
     throw new UserError('Usage ❯ '+c.prefix+'forward <jid> <text>, or quote a regular message with '+c.prefix+'forward <jid>.');
-  if(text)await c.sock.sendMessage(target,{text:text.slice(0,10000)});
+  if(text)await c.sendTo(target,{text:text.slice(0,10000)});
   else{
     if(!c.quoteId||!c.raw.context.quotedMessage||c.raw.protected||c.quoted.protected)throw new UserError('Quote a regular message to forward.');
-    await c.sock.sendMessage(target,{forward:{key:{remoteJid:c.chat,id:c.quoteId,fromMe:c.myIds.includes(c.quoteSender),
+    await c.sendTo(target,{forward:{key:{remoteJid:c.chat,id:c.quoteId,fromMe:c.myIds.includes(c.quoteSender),
       ...(c.group?{participant:c.quoteSender}:{})},message:c.raw.context.quotedMessage}});
   }
   await c.reply(panel('✅ FORWARDED',[['Destination',target]]));
@@ -111,6 +111,16 @@ const owner=[
     c.settings.update({statusView:arg==='on',statusReact:arg==='on'});await c.reply('Status views and reactions · '+arg);
   },'owner'),
   ...['anticall','autoread','antidelete','antimsg','autotyping'].map(k=>cmd(k,'Turn '+k+' on or off',(c,a)=>preferences(c,k+' '+a),'owner')),
+  cmd('privacy','Check privacy and automation settings',c=>{
+    const settings=c.settings.value;
+    const state=enabled=>enabled?'On':'Off';
+    return c.reply(panel('PRIVACY & AUTOMATION',[
+      ['Mode',settings.mode],['Presence',settings.presence],['AI auto replies',state(settings.autoAI)],
+      ['Ignore plain DMs',state(settings.antiMessage)],['Read receipts',state(settings.autoRead)],
+      ['Status views',state(settings.statusView)],['Status reactions',state(settings.statusReact)],
+      ['Reject calls',state(settings.antiCall)],['Delete recovery',state(settings.antiDelete)]
+    ],'Change these with '+code(c.prefix+'settings')+'.'));
+  },'owner'),
   cmd('chat aichat','Enable automatic AI replies',(c,a)=>preferences(c,'chat '+a),'owner'),
   cmd('presence','Set online, offline or auto presence',(c,a)=>preferences(c,'presence '+a),'owner'),
   cmd('alwaysonline','Keep the linked account available',c=>preferences(c,'presence online'),'owner'),
@@ -126,7 +136,7 @@ const owner=[
   },'owner'),
   cmd('fc','Post text to the saved destination',async(c,a)=>{
     if(!c.settings.value.channel||!a.trim())throw new UserError('Set '+c.prefix+'setjid, then send '+c.prefix+'fc <text>.');
-    await c.sock.sendMessage(c.settings.value.channel,{text:a.slice(0,3500)});await c.reply('Post sent.');
+    await c.sendTo(c.settings.value.channel,{text:a.slice(0,3500)});await c.reply('Post sent.');
   },'owner'),
   cmd('forward','Forward regular text/media to a JID',forward,'owner'),
   cmd('update','Check the installed and latest bot release',async c=>{

@@ -9,7 +9,7 @@ main{width:min(100%,440px);padding:32px;border:1px solid #293b49;border-radius:2
 small{color:#7de6c4;letter-spacing:.18em}h1{font-size:30px;margin:12px 0}p,label{color:#b7c7d2;line-height:1.6}
 label{display:block;margin:16px 0}input,select,button{font:inherit}select,input[type=tel]{width:100%;background:#0d141b;color:inherit;border:1px solid #3b5263;border-radius:10px;padding:12px}
 button{width:100%;border:0;border-radius:10px;padding:13px;background:#80e7c4;color:#10251d;font-weight:700;cursor:pointer}
-button:disabled{opacity:.55;cursor:default}#qr{display:block;width:280px;max-width:100%;margin:24px auto;background:white;border-radius:12px}
+button:disabled{opacity:.55;cursor:default}#cancel{margin-top:12px;background:transparent;color:inherit;border:1px solid #3b5263}#qr{display:block;width:280px;max-width:100%;margin:24px auto;background:white;border-radius:12px}
 #qr[hidden]{display:none}output{display:block;text-align:center;font-size:30px;letter-spacing:.13em;margin:20px 0}
 footer{margin-top:24px;font-size:13px;color:#93a5b2}a{color:#80e7c4}
 </style></head>
@@ -21,6 +21,7 @@ footer{margin-top:24px;font-size:13px;color:#93a5b2}a{color:#80e7c4}
 <label id="phoneLabel" hidden>WhatsApp number<input id="phone" type="tel" autocomplete="tel" placeholder="947XXXXXXXX"></label>
 <label><input id="consent" type="checkbox" required> I own this account and agree to link Kanishka Net-MD.</label>
 <button id="connect">Generate QR</button>
+<button id="cancel" type="button" hidden>Cancel linking</button>
 </form>
 <p id="status" role="status">Open WhatsApp → Linked devices → Link a device.</p>
 <img id="qr" hidden alt="WhatsApp linking QR code"><output id="code"></output>

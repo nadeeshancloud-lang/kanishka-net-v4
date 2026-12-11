@@ -72,7 +72,9 @@ async function makeSocket(wa,state,logger,cache) {
 async function startSession(wa,label,base,opt,logger,hooks={}) {
   const directory=path.join(base,label);
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
-  const unlock=await lockDirectory(directory), settings=cfg.settingsStore(directory), greet=greetOnce(directory,settings);
+  const webSession=opt.web || /^web_[a-f0-9]{32}$/.test(label);
+  const settings=cfg.settingsStore(directory,{inheritDefaults:!webSession}),greet=greetOnce(directory,settings);
+  const unlock=await lockDirectory(directory);
   const reminders=require('./utils/reminders').reminders(directory);
   const cache=new (require('./utils/replyEngine').TimedMap)(500,20*60_000);
   const welcomeId=messageId();
@@ -95,9 +97,9 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
     if (stopped) { sock.end(undefined); return; }
     current=sock;
     const wire=transport(sock,cache);
-    const router=createRouter(sock,settings,catalog,()=>[label],reminders,wire);
+    const router=createRouter(sock,settings,catalog,()=>[label],reminders,wire,{allowConfiguredOwner:!webSession});
     const active=()=>current===sock && !stopped;
-    const inbox=createInbox(msg=>active() && router.handle(msg),e=>console.error('Message event:',e.name));
+    const inbox=createInbox(msg=>active() && router.handle(msg,{observed:true}),e=>console.error('Message event:',e.name));
     const report=fn=>(...args)=>{if(active()) Promise.resolve().then(()=>fn(...args)).catch(e=>console.error('Session event:',label,e.name));};
     sock.ev.on('creds.update',report(saveCreds));
     let codeAsked=false, announced=false, welcomeAttempts=0;
@@ -144,7 +146,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
       if(connection==='open') {
         attempt=0;
         const self=jid(sock.user?.id);
-        const deliver=()=>reminders.deliver((p,o)=>sock.sendMessage(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
+        const deliver=()=>reminders.deliver((p,o)=>wire.send(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
         clearInterval(reminderTimer); reminderTimer=setInterval(deliver,15_000); reminderTimer.unref(); void deliver();
         console.log('Connected · '+label);
         hooks.onState?.({status:'connected'});
@@ -174,6 +176,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
       if(type!=='notify') return;
       for (const msg of messages) {
         if (!active()) break;
+        router.observe(msg);
         inbox(msg);
       }
     }));
