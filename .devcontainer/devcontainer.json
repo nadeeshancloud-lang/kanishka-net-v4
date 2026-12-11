@@ -1,0 +1,10 @@
+{
+  "name": "Kanishka NET",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "tools"
+  },
+  "remoteUser": "node",
+  "postCreateCommand": "npm ci --no-audit --no-fund && npm test && npm run doctor && npm run smoke:media"
+}

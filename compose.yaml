@@ -1,0 +1,19 @@
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      BOT_STATE_DIR: /app/state
+      OWNER_NUMBER: ${OWNER_NUMBER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      MAX_MEDIA_MB: ${MAX_MEDIA_MB:-40}
+      MAX_MEDIA_SECONDS: ${MAX_MEDIA_SECONDS:-900}
+      MEDIA_CONCURRENCY: ${MEDIA_CONCURRENCY:-1}
+    volumes:
+      - bot-state:/app/state
+volumes:
+  bot-state: {}

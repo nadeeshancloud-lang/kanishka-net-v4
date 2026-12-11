@@ -1,0 +1,16 @@
+name: Bot checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the VPS runtime
+        run: docker build -t kanishka-net:check .
+      - name: Test commands, QR tools, banners and codecs
+        run: docker run --rm kanishka-net:check sh -ec 'npm test && npm run doctor && npm run smoke:media'

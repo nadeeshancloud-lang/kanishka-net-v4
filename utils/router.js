@@ -1,0 +1,107 @@
+'use strict';
+const {Choices,TimedMap} = require('./replyEngine');
+const {jid,direct,parts,identity,admin,allowMode} = require('./messages');
+const {card,UserError} = require('./ui');
+const sections = {menu:'Main',downloads:'Downloads',movies:'Movies & TV',studio:'AI studio',tools:'Tools & media lab',groups:'Group controls',games:'Games',settings:'Owner settings'};
+function registry(plugins) {
+  const names = new Map(), groups = new Map();
+  for (const plugin of plugins) for (const entry of plugin.commands) {
+    const group = entry.section || plugin.section;
+    if (!sections[group] || typeof entry.run !== 'function') throw new Error('Invalid command definition');
+    if (!groups.has(group)) groups.set(group,[]);
+    groups.get(group).push(entry);
+    for (const name of entry.names) {
+      if (names.has(name)) throw new Error('Duplicate command '+name);
+      names.set(name,entry);
+    }
+  }
+  return {names,groups,sections};
+}
+async function authorise(entry,ctx) {
+  switch (entry.access) {
+    case 'owner': if (!ctx.isOwner) throw new UserError('Only the bot owner can use this command.'); break;
+    case 'group': if (!ctx.group) throw new UserError('Open a group chat for this command.'); break;
+    case 'admin': case 'moderator': {
+      if (!ctx.group) throw new UserError('Open a group chat for this command.');
+      const meta = await ctx.sock.groupMetadata(ctx.chat);
+      if (!admin(meta,ctx.actor)) throw new UserError('Only a group admin can do that.');
+      if (entry.access==='moderator' && !admin(meta,ctx.myIds)) throw new UserError('Give the linked bot account group-admin permission first.');
+      ctx.metadata = meta; break;
+    }
+  }
+}
+function createRouter(sock,settings,catalog,sessionLabels = ()=>[]) {
+  const choices = new Choices(), shares = new TimedMap(100,5*60_000), seen = new TimedMap(2500,15*60_000), rates = new TimedMap(500,10_000);
+  const outbound = new TimedMap(600,10*60_000);
+  async function send(chat,payload,quote) {
+    const result = await sock.sendMessage(chat,payload,{...(quote?{quoted:quote}:{}),mediaUploadTimeoutMs:100_000});
+    if (result?.key?.id) outbound.set(result.key.id,true);
+    return result;
+  }
+  async function handle(msg) {
+    const key = msg?.key;
+    if (!key?.id || !sock.user || !msg.message || outbound.get(key.id)) return;
+    const fingerprint = [key.remoteJid,key.participant || '',key.id,key.fromMe?'1':'0'].join('/');
+    if (seen.get(fingerprint)) return;
+    seen.set(fingerprint,true);
+    const raw = parts(msg.message);
+    if (key.remoteJid==='status@broadcast') {
+      const p = jid(key.participant || msg.participant);
+      if (!direct(p) || key.fromMe || raw.body.protocolMessage || raw.body.reactionMessage || !Object.keys(raw.body).length) return;
+      const ops = [];
+      if (settings.value.statusView) ops.push(sock.readMessages([key]));
+      if (settings.value.statusReact) ops.push(sock.sendMessage('status@broadcast',{react:{key:{...key,participant:key.participant || p},text:settings.value.statusEmoji}},{statusJidList:[p]}));
+      await Promise.allSettled(ops); return;
+    }
+    const who = identity(sock,msg);
+    if (!who.sender || (!who.group && !direct(who.chat))) return;
+    const c = raw.context, s = settings.value;
+    const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,
+      prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
+      send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),
+      reply:body=>send(who.chat,{text:String(body).slice(0,16000)},msg)};
+    ctx.card = (kind,caption)=>card(ctx.send,settings.value.banners,kind,caption);
+    ctx.choose = async (kind,caption,actions) => {
+      const result = await ctx.card(kind,caption);
+      choices.add(ctx.chat,ctx.sender,result?.key?.id,actions);
+    };
+    ctx.invoke = async (name,arg='') => {
+      const entry = catalog.names.get(name);
+      if (!entry) throw new UserError('Unknown command. Open '+s.prefix+'menu.');
+      await authorise(entry,ctx);
+      return entry.run(ctx,arg,name);
+    };
+    const body = raw.text;
+    if (!body) return;
+    // Apply a group's own moderation policy before filtering commands by bot mode.
+    if (ctx.group && !key.fromMe && s.antiLinkGroups.includes(ctx.chat) && /https?:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+/i.test(body)) {
+      const meta = await sock.groupMetadata(ctx.chat);
+      if (!admin(meta,ctx.actor) && admin(meta,ctx.myIds)) { await sock.sendMessage(ctx.chat,{delete:key}); return; }
+    }
+    const command = body.startsWith(s.prefix) ? body.slice(s.prefix.length).match(/^(\S+)(?:\s+([\s\S]*))?$/) : null;
+    const name = command?.[1].toLowerCase(), share = name==='share' && ctx.actor.some(id=>shares.get(ctx.chat+'/'+id));
+    if (!allowMode(s.mode,ctx) && !share) return;
+    if (s.autoRead && !key.fromMe) await sock.readMessages([key]).catch(()=>{});
+    if (!ctx.isOwner && (command || s.autoAI || ctx.quoteId)) {
+      const r = rates.get(ctx.sender) || {count:0,until:Date.now()+10_000};
+      if (r.until<Date.now()) { r.count=0; r.until=Date.now()+10_000; }
+      if (++r.count>8) return;
+      rates.set(ctx.sender,r);
+    }
+    const react = async text => { if (s.reactions) await sock.sendMessage(ctx.chat,{react:{text,key}}).catch(()=>{}); };
+    try {
+      if (await choices.run(ctx,body)) { await react(settings.value.reactionEmoji); return; }
+      if (command) {
+        if (!catalog.names.has(name)) { await ctx.reply('Unknown command. Open '+s.prefix+'menu.'); return; }
+        await ctx.invoke(name,(command[2] || '').trim());
+      } else if (s.autoAI && !ctx.group && !key.fromMe && !raw.protected) await ctx.invoke('ai',body);
+      else return;
+      await react(settings.value.reactionEmoji);
+    } catch (err) {
+      await ctx.reply(err instanceof UserError ? err.message : 'The request could not be completed. Try again shortly.');
+      if (!(err instanceof UserError)) console.error('Command failed:',name || 'reply',err.name);
+    }
+  }
+  return {handle,send};
+}
+module.exports = {registry,authorise,createRouter};

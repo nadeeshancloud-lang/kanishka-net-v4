@@ -1,0 +1,11 @@
+node_modules
+.git
+sessions
+state
+temp
+.runtime
+.env
+.env.*
+qr.png
+*.log
+data/cookies.txt

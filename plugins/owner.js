@@ -1,330 +1,88 @@
-const config = require('../config');
-const ui = require('../utils/ui');
-const { registerReply } = require('../utils/replyEngine');
-
-function buildMasterMenu(pingMs) {
-    const cats = Array.from(global.categories.entries());
-    const totalTriggers = global.commands.size;
-
-    let text =
-        `乂  *${config.BOT_NAME}*  \`${config.VERSION}\`\n` +
-        `> _Next-Gen WhatsApp Automation Core_\n\n` +
-        `┌  ◦  *User* : *${config.OWNER_NAME}*\n` +
-        `│  ◦  *Mode* : \`${config.settings.mode.toUpperCase()}\` ${config.settings.mode === 'private' ? '🔒' : '🌐'}\n` +
-        `│  ◦  *Prefix* : \`[ ${config.PREFIX} ]\`\n` +
-        `│  ◦  *Speed* : \`${pingMs}ms\` ⚡\n` +
-        `│  ◦  *Uptime* : \`${ui.formatUptime(Date.now() - global.botStartTime)}\`\n` +
-        `│  ◦  *RAM* : \`${ui.getRamBar()}\`\n` +
-        `└  ◦  *Triggers* : \`${totalTriggers} Active\`\n\n` +
-        `乂  *COMMAND MODULES*\n\n` +
-        `*Reply with a number:*\n`;
-
-    cats.forEach(([catName, data], i) => {
-        const p = i === 0 ? '┌' : '│';
-        text += `${p}  ◦  \`0${i + 1}\` ❯ ${data.icon} *${catName}* (\`${data.list.length}\`)\n`;
-    });
-
-    const allIdx = cats.length + 1;
-    const setIdx = cats.length + 2;
-
-    text += `│  ◦  \`0${allIdx}\` ❯ 📜 *All Commands Index*\n`;
-    text += `└  ◦  \`0${setIdx}\` ❯ 🎛️ *Live Control Settings*\n\n`;
-    text += `> 💡 *Tip:* Reply with \`01\`–\`0${setIdx}\` or type \`${config.PREFIX}allmenu\``;
-
-    return { text, cats, allIdx, setIdx };
+'use strict';
+const os = require('node:os');
+const {performance} = require('node:perf_hooks');
+const cfg = require('../config');
+const {cmd,direct} = require('../utils/messages');
+const {size,time,UserError} = require('../utils/ui');
+const toggles = {statusview:'statusView',statusreact:'statusReact',reactions:'reactions',banners:'banners',chat:'autoAI',anticall:'antiCall',autoread:'autoRead'};
+const visible = (entry,c) => entry.access!=='owner' || c.isOwner;
+const display = (c,entry) => c.prefix+entry.names[0]+'  ·  '+entry.desc;
+function sections(c) { return Object.keys(c.catalog.sections).filter(k=>c.catalog.groups.get(k)?.some(e=>visible(e,c))); }
+async function section(c,id) {
+  const list = (c.catalog.groups.get(id)||[]).filter(e=>visible(e,c));
+  if (!list.length) throw new UserError('This section is available to the owner.');
+  const lines = list.map(e=>display(c,e));
+  if (id==='downloads') lines.push('','Public YouTube, TikTok, Instagram, Facebook, X, SoundCloud, Vimeo, Dailymotion, Bandcamp and Pinterest links. Formats depend on the source.');
+  await c.card(id,'*'+c.catalog.sections[id]+'*\n\n'+lines.join('\n'));
 }
-
-function buildSettingsText() {
-    const s = config.settings;
-    return `乂  *LIVE CONTROL SETTINGS*  \`${config.VERSION}\`\n\n` +
-        `┌  ◦  \`01\` ❯ *Bot Mode* : \`${s.mode.toUpperCase()}\`\n` +
-        `│  ◦  \`02\` ❯ *Status Quick-Watch* : ${s.autoStatusView ? '`ON 🟢`' : '`OFF 🔴`'}\n` +
-        `│  ◦  \`03\` ❯ *Status Auto-React (<1s)* : ${s.autoStatusReact ? '`ON 🟢`' : '`OFF 🔴`'}\n` +
-        `│  ◦  \`04\` ❯ *Anti-Delete ➔ Inbox* : ${s.antiDelete ? '`ON 🟢`' : '`OFF 🔴`'}\n` +
-        `│  ◦  \`05\` ❯ *Auto View-Once ➔ Inbox* : ${s.autoVV ? '`ON 🟢`' : '`OFF 🔴`'}\n` +
-        `└  ◦  \`06\` ❯ *Anti-Call Auto Reject* : ${s.antiCall ? '`ON 🟢`' : '`OFF 🔴`'}\n\n` +
-        `> *Reply with a number* (\`01\`–\`06\`) to toggle instantly.`;
+async function menu(c,text) {
+  if (text) {
+    const id = text.toLowerCase().trim();
+    if (!sections(c).includes(id)) throw new UserError('Open '+c.prefix+'menu to see available sections.');
+    return section(c,id);
+  }
+  const groups = sections(c);
+  await c.choose('menu','*Kanishka NET*\nCommand menu\n\n'+groups.map((id,i)=>(i+1)+'. '+c.catalog.sections[id]).join('\n')+
+    '\n\nReply to this card with a number, or type '+c.prefix+'menu downloads.',groups.map(id=>next=>section(next,id)));
 }
-
-async function openSettingsMenu(sock, msg, from) {
-    const sent = await ui.sendCard(sock, from, null, buildSettingsText(), msg);
-    registerReply(sent.key.id, async (reply, rMsg) => {
-        const n = parseInt(reply, 10);
-        const s = config.settings;
-        if (n === 1) s.mode = s.mode === 'private' ? 'public' : 'private';
-        else if (n === 2) s.autoStatusView = !s.autoStatusView;
-        else if (n === 3) s.autoStatusReact = !s.autoStatusReact;
-        else if (n === 4) s.antiDelete = !s.antiDelete;
-        else if (n === 5) s.autoVV = !s.autoVV;
-        else if (n === 6) s.antiCall = !s.antiCall;
-        else return;
-
-        config.saveSettings();
-        ui.sendReact(sock, from, rMsg.key, '✅');
-        await openSettingsMenu(sock, rMsg, from);
-    });
+async function preferences(c,arg) {
+  const [raw,...rest] = arg.trim().split(/\s+/), key=raw.toLowerCase(), value=rest.join(' ');
+  if (!key) {
+    const keys=Object.keys(toggles), s=c.settings.value;
+    const items=keys.map((k,i)=>(i+1)+'. '+k+'  ·  '+(s[toggles[k]]?'on':'off'));
+    return c.choose('settings','*Owner settings*  ·  '+s.mode+'\n\n'+items.join('\n')+
+      '\n\nReply with a number to toggle. Use '+c.prefix+'settings prefix ! or '+c.prefix+'settings statusEmoji 🤍.',
+      keys.map(k=>next=>next.invoke('settings',k+' '+(next.settings.value[toggles[k]]?'off':'on'))));
+  }
+  let patch;
+  if (Object.hasOwn(toggles,key) && ['on','off'].includes(value)) patch={[toggles[key]]:value==='on'};
+  else if (key==='prefix' && /^[.!?#/~_-]$/.test(value)) patch={prefix:value};
+  else if (['statusemoji','reactionemoji'].includes(key) && cfg.validEmoji(value)) patch={[key==='statusemoji'?'statusEmoji':'reactionEmoji']:value};
+  else throw new UserError('Use a setting with on/off, a single supported prefix, or a single reaction emoji.');
+  c.settings.update(patch); await c.reply('Saved · '+raw+' '+value);
 }
-
-function buildAllMenuText() {
-    let out = `乂  *${config.BOT_NAME} — ALL COMMANDS*\n\n`;
-    for (const [catName, data] of global.categories.entries()) {
-        out += `乂  *${catName.toUpperCase()}* (${data.list.length})\n`;
-        data.list.forEach((c, i) => {
-            const p = i === 0 ? '┌' : (i === data.list.length - 1 ? '└' : '│');
-            const aliasStr = c.aliases.length ? ` _(${c.aliases.map(a => `.${a}`).join(', ')})_` : '';
-            out += `${p}  ◦  \`${config.PREFIX}${c.name}\`${aliasStr}\n`;
-        });
-        out += `\n`;
-    }
-    return out.trim();
+async function mode(c,arg) {
+  if (!cfg.MODES.includes(arg)) throw new UserError('Mode is '+c.settings.value.mode+'. Use private, public, inbox or groups.');
+  c.settings.update({mode:arg}); await c.reply('Bot mode · '+arg);
 }
-
-module.exports = {
-    category: "Owner & System",
-    icon: "⚙️",
-    defaultReact: "⚙️",
-    commands: [
-        {
-            name: ["menu", "help"],
-            react: "📜",
-            desc: "Open Flagship Master Control Menu",
-            async execute(sock, msg, ctx) {
-                const ping = Math.floor(Math.random() * 14) + 12;
-                const { text, cats, allIdx, setIdx } = buildMasterMenu(ping);
-                const menuMsg = await ui.sendCard(sock, ctx.from, null, text, msg);
-
-                registerReply(menuMsg.key.id, async (replyText, rMsg) => {
-                    const n = parseInt(replyText, 10);
-                    if (isNaN(n)) return;
-
-                    if (n >= 1 && n <= cats.length) {
-                        const [catName, data] = cats[n - 1];
-                        let sub = `乂  *${catName.toUpperCase()}*\n\n`;
-                        data.list.forEach((c, i) => {
-                            const p = i === 0 ? '┌' : (i === data.list.length - 1 ? '└' : '│');
-                            sub += `${p}  ◦  \`${config.PREFIX}${c.name}\` — _${c.desc}_\n`;
-                        });
-                        ui.sendReact(sock, ctx.from, rMsg.key, data.icon);
-                        await ui.sendCard(sock, ctx.from, null, sub, rMsg);
-                    } else if (n === allIdx) {
-                        ui.sendReact(sock, ctx.from, rMsg.key, '📜');
-                        await ui.sendCard(sock, ctx.from, null, buildAllMenuText(), rMsg);
-                    } else if (n === setIdx) {
-                        ui.sendReact(sock, ctx.from, rMsg.key, '🎛️');
-                        await openSettingsMenu(sock, rMsg, ctx.from);
-                    }
-                });
-            }
-        },
-        {
-            name: ["allmenu"],
-            react: "📋",
-            desc: "Show full command list",
-            async execute(sock, msg, ctx) {
-                await ui.sendCard(sock, ctx.from, null, buildAllMenuText(), msg);
-            }
-        },
-        {
-            name: ["settings", "setting"],
-            ownerOnly: true,
-            react: "🎛️",
-            desc: "Interactive live toggle settings panel",
-            async execute(sock, msg, ctx) {
-                await openSettingsMenu(sock, msg, ctx.from);
-            }
-        },
-        {
-            name: ["mode"],
-            ownerOnly: true,
-            react: "🔐",
-            desc: "Switch Public / Private mode (.mode public | private)",
-            async execute(sock, msg, ctx) {
-                const m = ctx.args[0]?.toLowerCase();
-                if (!['public', 'private'].includes(m)) {
-                    return await ui.sendText(sock, ctx.from, `📌 Current Mode: \`${config.settings.mode.toUpperCase()}\`\nUsage: \`.mode public\` or \`.mode private\``, msg);
-                }
-                config.settings.mode = m;
-                config.saveSettings();
-                await ui.sendText(sock, ctx.from, `🔐 Bot mode switched to *${m.toUpperCase()}*`, msg);
-            }
-        },
-        {
-            name: ["alive", "ping", "system"],
-            react: "⚡",
-            desc: "System speed & telemetry check",
-            async execute(sock, msg, ctx) {
-                const t0 = Date.now();
-                const m = await ui.sendText(sock, ctx.from, `⚡ *Pinging Core...*`, msg);
-                const ms = Date.now() - t0;
-                const body =
-                    `乂  *SYSTEM ONLINE*  \`${config.VERSION}\`\n\n` +
-                    `┌  ◦  *Speed* : \`${ms}ms\` ⚡\n` +
-                    `│  ◦  *Uptime* : \`${ui.formatUptime(Date.now() - global.botStartTime)}\`\n` +
-                    `│  ◦  *RAM* : \`${ui.getRamBar()}\`\n` +
-                    `└  ◦  *Sessions* : \`${global.activeSockets.size} Active\``;
-                await ui.editStatus(sock, ctx.from, m.key, body);
-            }
-        },
-        {
-            name: ["pair"],
-            ownerOnly: true,
-            react: "🔑",
-            desc: "Generate 8-digit Multi-Session Pairing Code (.pair 9477...)",
-            async execute(sock, msg, ctx) {
-                const num = ctx.text.replace(/[^0-9]/g, '');
-                if (num.length < 10) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.pair 94771234567\``, msg);
-                await ui.sendText(sock, ctx.from, `⏳ *Generating Pairing Code for +${num}...*`, msg);
-                await ctx.startSession(`user_${num}`, num, async (code) => {
-                    await ui.sendText(sock, ctx.from, `乂  *PAIRING CODE READY*\n\n┌  ◦  *Number* : \`+${num}\`\n└  ◦  *Code* : *${code}*`, msg);
-                });
-            }
-        },
-        {
-            name: ["jid"],
-            react: "🆔",
-            desc: "Get current chat / group / channel JID",
-            async execute(sock, msg, ctx) {
-                await ui.sendText(sock, ctx.from, `乂  *CHAT JID*\n\n\`${ctx.from}\``, msg);
-            }
-        },
-        {
-            name: ["setjid"],
-            ownerOnly: true,
-            react: "📢",
-            desc: "Set default channel/group JID for .fc",
-            async execute(sock, msg, ctx) {
-                if (!ctx.text) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.setjid 120363xxxx@newsletter\``, msg);
-                config.settings.defaultChannelJid = ctx.text.trim();
-                config.saveSettings();
-                await ui.sendText(sock, ctx.from, `📢 Default target JID saved:\n\`${config.settings.defaultChannelJid}\``, msg);
-            }
-        },
-        {
-            name: ["fc"],
-            ownerOnly: true,
-            react: "📨",
-            desc: "Forward replied message/media to Channel or Group JID",
-            async execute(sock, msg, ctx) {
-                const target = ctx.args[0] || config.settings.defaultChannelJid;
-                if (!target || !ctx.quotedMsg) {
-                    return await ui.sendText(sock, ctx.from, `📌 Reply to a message with \`.fc <jid>\` (or set default via \`.setjid\`).`, msg);
-                }
-                const fwdMsg = {
-                    key: { remoteJid: ctx.from, id: ctx.quotedId, participant: ctx.quotedParticipant },
-                    message: ctx.quotedMsg
-                };
-                await sock.sendMessage(target, { forward: fwdMsg });
-                await ui.sendText(sock, ctx.from, `📨 Forwarded cleanly to \`${target}\``, msg);
-            }
-        },
-        {
-            name: ["bmsg"],
-            ownerOnly: true,
-            react: "🔓",
-            desc: "Auto Unblock -> Send -> Re-block (.bmsg 9477... | Hello)",
-            async execute(sock, msg, ctx) {
-                const [rawNum, ...msgParts] = ctx.text.split('|');
-                const num = (rawNum || "").replace(/[^0-9]/g, '');
-                const payload = msgParts.join('|').trim();
-                if (!num || !payload) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.bmsg 94771234567 | Your message\``, msg);
-
-                const jid = `${num}@s.whatsapp.net`;
-                await sock.updateBlockStatus(jid, 'unblock');
-                await new Promise(r => setTimeout(r, 1200));
-                await sock.sendMessage(jid, { text: payload });
-                await new Promise(r => setTimeout(r, 1200));
-                await sock.updateBlockStatus(jid, 'block');
-                await ui.sendText(sock, ctx.from, `🔓 Sent & re-blocked \`+${num}\` cleanly.`, msg);
-            }
-        },
-        {
-            name: ["grelay"],
-            ownerOnly: true,
-            react: "📡",
-            desc: "Find shared group & hidden-tag relay (.grelay 9477... | Msg)",
-            async execute(sock, msg, ctx) {
-                const [rawNum, ...msgParts] = ctx.text.split('|');
-                const num = (rawNum || "").replace(/[^0-9]/g, '');
-                const payload = msgParts.join('|').trim();
-                if (!num || !payload) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.grelay 94771234567 | Your message\``, msg);
-
-                const targetJid = `${num}@s.whatsapp.net`;
-                const groups = await sock.groupFetchAllParticipating();
-                const shared = Object.values(groups).find(g => g.participants.some(p => p.id.startsWith(num)));
-                if (!shared) return await ui.sendText(sock, ctx.from, `❌ No shared group found with \`+${num}\`.`, msg);
-
-                await sock.sendMessage(shared.id, { text: payload, mentions: [targetJid] });
-                await ui.sendText(sock, ctx.from, `📡 Relayed via shared group *${shared.subject}*.`, msg);
-            }
-        },
-        {
-            name: ["relay"],
-            ownerOnly: true,
-            react: "🔀",
-            desc: "Send via secondary connected session (.relay 9477... | Msg)",
-            async execute(sock, msg, ctx) {
-                const [rawNum, ...msgParts] = ctx.text.split('|');
-                const num = (rawNum || "").replace(/[^0-9]/g, '');
-                const payload = msgParts.join('|').trim();
-                if (!num || !payload) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.relay 94771234567 | Your message\``, msg);
-
-                const altEntry = Array.from(global.activeSockets.entries()).find(([k]) => k !== ctx.botNum);
-                if (!altEntry) return await ui.sendText(sock, ctx.from, `⚠️ No secondary session connected. Link one first with \`.pair <num>\`.`, msg);
-
-                const [altNum, altSock] = altEntry;
-                await altSock.sendMessage(`${num}@s.whatsapp.net`, { text: payload });
-                await ui.sendText(sock, ctx.from, `🔀 Relayed to \`+${num}\` via session \`+${altNum}\`.`, msg);
-            }
-        },
-        {
-            name: ["shedmsg"],
-            ownerOnly: true,
-            react: "⏰",
-            desc: "Schedule message (.shedmsg 5 | Reminder text)",
-            async execute(sock, msg, ctx) {
-                const [minsStr, ...rest] = ctx.text.split('|');
-                const mins = parseFloat(minsStr);
-                const body = rest.join('|').trim();
-                if (isNaN(mins) || mins <= 0 || !body) return await ui.sendText(sock, ctx.from, `📌 Usage: \`.shedmsg 5 | Reminder text\``, msg);
-
-                await ui.sendText(sock, ctx.from, `⏰ Scheduled for \`${mins} min(s)\` from now.`, msg);
-                setTimeout(() => {
-                    ui.sendText(sock, ctx.from, `${ui.hudHeader("SCHEDULED REMINDER")}\n\n⏰ ${body}`);
-                }, mins * 60 * 1000).unref();
-            }
-        },
-        {
-            name: ["getpp"],
-            react: "🖼️",
-            desc: "Fetch HD profile picture of replied user or chat",
-            async execute(sock, msg, ctx) {
-                const target = ctx.quotedParticipant || ctx.from;
-                const url = await sock.profilePictureUrl(target, 'image');
-                await ui.sendFile(sock, ctx.from, { image: { url } }, `🖼️ *Profile Picture*`, msg);
-            }
-        },
-        {
-            name: ["del"],
-            ownerOnly: true,
-            react: "🗑️",
-            desc: "Delete replied message",
-            async execute(sock, msg, ctx) {
-                if (!ctx.quotedId) return await ui.sendText(sock, ctx.from, `📌 Reply to a message to delete it.`, msg);
-                await sock.sendMessage(ctx.from, {
-                    delete: { remoteJid: ctx.from, fromMe: ctx.quotedParticipant === ctx.botJid, id: ctx.quotedId, participant: ctx.quotedParticipant }
-                });
-            }
-        },
-        {
-            name: ["block", "unblock"],
-            ownerOnly: true,
-            react: "🚫",
-            desc: "Block or unblock current/replied contact",
-            async execute(sock, msg, ctx) {
-                const target = ctx.quotedParticipant || ctx.from;
-                await sock.updateBlockStatus(target, ctx.cmdName === 'block' ? 'block' : 'unblock');
-                await ui.sendText(sock, ctx.from, `✅ Action \`${ctx.cmdName.toUpperCase()}\` applied.`, msg);
-            }
-        }
-    ]
-};
+async function ping(c) {
+  const start=performance.now(), result=await c.reply('Measuring WhatsApp send time…');
+  const label='WhatsApp send acknowledgement · '+Math.round(performance.now()-start)+' ms';
+  try { await c.sock.sendMessage(c.chat,{text:label,edit:result.key}); } catch { await c.reply(label); }
+}
+const system = [
+  cmd('menu help','Browse command sections',menu),
+  cmd('allmenu','List commands and aliases',async c=>{
+    let text=sections(c).map(id=>'*'+c.catalog.sections[id]+'*\n'+c.catalog.groups.get(id).filter(e=>visible(e,c)).map(e=>e.names.map(n=>c.prefix+n).join(' / ')).join('\n')).join('\n\n');
+    await c.reply(text);
+  }),
+  cmd('alive','Show online status',c=>c.card('connected','*Kanishka MD is online*\n'+cfg.brand+' · uptime '+time(process.uptime()))),
+  cmd('ping speed','Measure WhatsApp send time',ping),
+  cmd('system runtime','Show process memory and uptime',c=>c.reply('Kanishka NET · '+os.platform()+'/'+os.arch()+'\nProcess RAM · '+size(process.memoryUsage().rss)+'\nCPU cores visible · '+os.availableParallelism()+'\nUptime · '+time(process.uptime()))),
+  cmd('owner creator','Show the creator',c=>c.reply('Kanishka MD was created by '+cfg.creator+'.')),
+  cmd('repo script','Open the project',c=>c.reply(cfg.repo)),
+  cmd('jid','Show this chat ID',c=>c.reply(c.chat))
+];
+const owner = [
+  cmd('settings setting','View or change preferences',preferences,'owner'),cmd('mode','Choose who can use commands',mode,'owner'),
+  cmd('autostatus','Configure status views and reactions',async(c,arg)=>{
+    if (!['on','off'].includes(arg)) throw new UserError('Use '+c.prefix+'autostatus on or off. Set each option separately in settings.');
+    c.settings.update({statusView:arg==='on',statusReact:arg==='on'}); await c.reply('Status views and reactions · '+arg);
+  },'owner'),
+  ...['anticall','autoread'].map(k=>cmd(k,'Turn '+k+' on or off',(c,arg)=>preferences(c,k+' '+arg),'owner')),
+  cmd('pair','Open device-linking instructions',c=>c.reply('In your private host terminal run npm start for QR pairing. For a second account run node index.js --session second --pair YOUR_NUMBER. Enter its code in WhatsApp → Linked devices.'),'owner'),
+  cmd('sessions','Show the connected session',c=>c.reply('This account is connected · '+c.sessionLabels().join(', ')),'owner'),
+  cmd('setjid','Set a destination group or channel',async(c,arg)=>{
+    if (arg!=='off' && !/^[0-9-]+@(newsletter|g\.us)$/.test(arg)) throw new UserError('Use a group/channel JID or off.');
+    c.settings.update({channel:arg==='off'?'':arg}); await c.reply('Destination saved.');
+  },'owner'),
+  cmd('fc forward','Publish your text to the saved destination',async(c,arg)=>{
+    if (!c.settings.value.channel || !arg.trim()) throw new UserError('Set a destination with '+c.prefix+'setjid, then send '+c.prefix+'fc followed by your post.');
+    await c.sock.sendMessage(c.settings.value.channel,{text:arg.slice(0,3500)}); await c.reply('Post sent.');
+  },'owner'),
+  cmd('block unblock','Change blocking for this direct chat',async(c,arg,name)=>{
+    if (!direct(c.chat) || c.myIds.includes(c.chat)) throw new UserError('Open the direct chat of the contact first.');
+    await c.sock.updateBlockStatus(c.chat,name); await c.reply('Contact setting updated.');
+  },'owner')
+];
+module.exports={section:'menu',commands:[...system,...owner.map(e=>({...e,section:'settings'}))]};

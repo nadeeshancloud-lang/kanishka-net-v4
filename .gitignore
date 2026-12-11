@@ -1,5 +1,12 @@
 node_modules/
 sessions/
+state/
 temp/
+.runtime/
 .env
+.env.*
+!.env.example
 qr.png
+*.log
+data/cookies.txt
+data/*.tmp

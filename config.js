@@ -1,58 +1,63 @@
-require('dotenv').config();
-const fs = require('fs-extra');
-const path = require('path');
-
-const DATA_DIR = path.join(__dirname, 'data');
-const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-fs.ensureDirSync(DATA_DIR);
-
-const DEFAULT_SETTINGS = {
-    mode: "private", // "public" | "private"
-    autoStatusView: true,
-    autoStatusReact: true,
-    statusEmojis: ["💚", "🔥", "⚡", "❤️", "👑", "✨"],
-    antiDelete: true,
-    antiCall: false,
-    autoVV: false,
-    autoDoneReact: true,
-    defaultChannelJid: "",
-    antiLinkGroups: []
-};
-
-function loadSettings() {
-    try {
-        if (!fs.existsSync(SETTINGS_FILE)) {
-            fs.writeJsonSync(SETTINGS_FILE, DEFAULT_SETTINGS, { spaces: 2 });
-            return { ...DEFAULT_SETTINGS };
-        }
-        return { ...DEFAULT_SETTINGS, ...fs.readJsonSync(SETTINGS_FILE) };
-    } catch {
-        return { ...DEFAULT_SETTINGS };
-    }
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = __dirname;
+const STATE = path.resolve(process.env.BOT_STATE_DIR || ROOT);
+const BASE = { mode:'private', prefix:'.', statusView:true, statusReact:true, statusEmoji:'🤍',
+  reactions:true, reactionEmoji:'✅', banners:true, autoAI:false, antiCall:false, autoRead:false,
+  antiLinkGroups:[], welcomeGroups:[], goodbyeGroups:[], channel:'' };
+const MODES = ['private','public','inbox','groups'];
+const BOOL_KEYS = ['statusView','statusReact','reactions','banners','autoAI','antiCall','autoRead'];
+function validEmoji(value) {
+  return typeof value === 'string' && value.length <= 20 && /\p{Extended_Pictographic}/u.test(value) &&
+    [...new Intl.Segmenter().segment(value)].length === 1;
 }
-
-const settings = loadSettings();
-
-function saveSettings() {
-    fs.writeJsonSync(SETTINGS_FILE, settings, { spaces: 2 });
+function settingsFrom(raw = {}) {
+  const out = { ...BASE };
+  if (MODES.includes(raw.mode)) out.mode = raw.mode;
+  const prefix = raw.prefix ?? process.env.PREFIX;
+  if (typeof prefix === 'string' && /^[.!?#/~_-]$/.test(prefix)) out.prefix = prefix;
+  const legacy = { statusView:'autoStatusView', statusReact:'autoStatusReact', reactions:'autoDoneReact' };
+  for (const key of BOOL_KEYS) {
+    const value = raw[key] ?? raw[legacy[key]];
+    if (typeof value === 'boolean') out[key] = value;
+  }
+  for (const key of ['statusEmoji','reactionEmoji']) {
+    const value = raw[key] ?? (key === 'statusEmoji' && raw.statusEmojis?.[0]);
+    if (validEmoji(value)) out[key] = value;
+  }
+  for (const key of ['antiLinkGroups','welcomeGroups','goodbyeGroups']) {
+    out[key] = Array.isArray(raw[key]) ? [...new Set(raw[key].filter(j => typeof j === 'string' && /^[0-9-]+@g\.us$/.test(j)))].slice(0,1000) : [];
+  }
+  const channel = raw.channel || raw.defaultChannelJid;
+  if (typeof channel === 'string' && /^[0-9-]+@(newsletter|g\.us)$/.test(channel)) out.channel = channel;
+  return out;
 }
-
-const BANNER_PATH = path.join(__dirname, 'assets', 'banner.jpg');
-const BANNER_BUFFER = fs.existsSync(BANNER_PATH) ? fs.readFileSync(BANNER_PATH) : null;
-
-module.exports = {
-    BOT_NAME: "ＫＡＮＩＳＨＫＡ  ＮＥＴ",
-    VERSION: "v4.5",
-    OWNER_NAME: process.env.OWNER_NAME || "Kanishka",
-    OWNER_NUMBER: (process.env.OWNER_NUMBER || "94743000964").replace(/[^0-9]/g, ''),
-    PREFIX: process.env.PREFIX || ".",
-    COOKIES_PATH: path.join(__dirname, 'data', 'cookies.txt'),
-    BANNER_BUFFER,
-
-    // Dual-Footer System (Text/Menu = App Link | File Upload = Clean Only)
-    TEXT_FOOTER: `\n\n>  *© ᴋᴀɴɪꜱʜᴋᴀ ɴᴇᴛ • ᴘʀᴏ*\nget app: https://www.clip7.online/app`,
-    FILE_FOOTER: `\n\n>  *© ᴋᴀɴɪꜱʜᴋᴀ ɴᴇᴛ • ᴘʀᴏ*`,
-
-    settings,
-    saveSettings
-};
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return fallback; throw new Error('Check the JSON in ' + path.basename(file)); }
+}
+function writeJson(file, value) {
+  const { randomUUID } = require('node:crypto');
+  fs.mkdirSync(path.dirname(file), { recursive:true, mode:0o700 });
+  const temp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', { mode:0o600, flag:'wx' });
+    fs.renameSync(temp, file);
+  } finally { fs.rmSync(temp, { force:true }); }
+}
+function settingsStore(directory) {
+  const file = path.join(directory, 'settings.json');
+  let value = settingsFrom(readJson(file, undefined) ?? readJson(path.join(STATE,'data','settings.json'), {}));
+  return { get value() { return value; },
+    update(patch) { const next = settingsFrom({ ...value, ...patch }); writeJson(file,next); value = next; return next; } };
+}
+function bounded(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+module.exports = { ROOT,STATE,BASE,MODES,BOOL_KEYS,settingsFrom,settingsStore,validEmoji,bounded,readJson,writeJson,
+  brand:'Kanishka NET', persona:'Kanishka MD', creator:'MR. AMILA KANIHAKA',
+  repo:'https://github.com/nadeeshancloud-lang/kanishka-net-v4',
+  maxBytes:bounded(process.env.MAX_MEDIA_MB,40,4,100)*1024*1024,
+  maxSeconds:bounded(process.env.MAX_MEDIA_SECONDS,900,15,3600), jobs:bounded(process.env.MEDIA_CONCURRENCY,1,1,3) };

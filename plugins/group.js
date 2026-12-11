@@ -1,185 +1,66 @@
-const config = require('../config');
-const ui = require('../utils/ui');
-
-function getTargetJid(ctx) {
-    if (ctx.quotedParticipant) return ctx.quotedParticipant;
-    if (ctx.text) {
-        const num = ctx.text.replace(/[^0-9]/g, '');
-        if (num) return `${num}@s.whatsapp.net`;
-    }
-    return null;
+'use strict';
+const {cmd,jid,direct}=require('../utils/messages');
+const {UserError}=require('../utils/ui');
+function target(c,arg) {
+  const number=arg.replace(/[\s()+-]/g,'');
+  const id=c.mentions[0] || c.quoteSender || (/^[1-9]\d{6,14}$/.test(number)?number+'@s.whatsapp.net':'');
+  if (!direct(id)) throw new UserError('Reply to a member, mention them, or enter their international number.');
+  return id;
 }
-
-module.exports = {
-    category: "Group Shield",
-    icon: "🛡️",
-    defaultReact: "🛡️",
-    commands: [
-        {
-            name: ["gcinfo"],
-            groupOnly: true,
-            react: "📊",
-            desc: "Group telemetry and metadata",
-            async execute(sock, msg, ctx) {
-                const meta = await sock.groupMetadata(ctx.from);
-                const admins = meta.participants.filter(p => p.admin).length;
-                const body = `${ui.hudHeader("GROUP TELEMETRY", meta.subject)}\n\n` +
-                    `┌ ⌬ \`MEMBERS\` ❯ \`${meta.participants.length}\`\n` +
-                    `│ ⌬ \`ADMINS\`  ❯ \`${admins}\`\n` +
-                    `│ ⌬ \`ANTILINK\`❯ \`${config.settings.antiLinkGroups.includes(ctx.from) ? 'ON 🟢' : 'OFF 🔴'}\`\n` +
-                    `└ ⌬ \`JID\`     ❯ \`${meta.id}\``;
-                await ui.sendText(sock, ctx.from, body, msg);
-            }
-        },
-        {
-            name: ["tagall"],
-            groupOnly: true,
-            react: "📢",
-            desc: "Mention all group members",
-            async execute(sock, msg, ctx) {
-                const meta = await sock.groupMetadata(ctx.from);
-                const mentions = meta.participants.map(p => p.id);
-                let out = `${ui.hudHeader("GROUP ANNOUNCEMENT")}\n\n💬 ${ctx.text || "Attention Everyone!"}\n\n`;
-                out += mentions.map(id => `▸ @${id.split('@')[0]}`).join('\n');
-                await sock.sendMessage(ctx.from, { text: `${out}${config.TEXT_FOOTER}`, mentions }, { quoted: msg });
-            }
-        },
-        {
-            name: ["hidetag"],
-            groupOnly: true,
-            react: "👻",
-            desc: "Silent mention all group members",
-            async execute(sock, msg, ctx) {
-                const meta = await sock.groupMetadata(ctx.from);
-                const mentions = meta.participants.map(p => p.id);
-                await sock.sendMessage(ctx.from, { text: ctx.text || "⚡", mentions });
-            }
-        },
-        {
-            name: ["add"],
-            groupOnly: true,
-            react: "➕",
-            desc: "Add member (.add 9477...)",
-            async execute(sock, msg, ctx) {
-                const target = getTargetJid(ctx);
-                if (!target) return await ui.sendText(sock, ctx.from, `📌 Provide number: \`.add 94771234567\``, msg);
-                await sock.groupParticipantsUpdate(ctx.from, [target], 'add');
-                await ui.sendText(sock, ctx.from, `➕ Added @${target.split('@')[0]}`, msg);
-            }
-        },
-        {
-            name: ["kick"],
-            groupOnly: true,
-            react: "👢",
-            desc: "Remove member (reply or number)",
-            async execute(sock, msg, ctx) {
-                const target = getTargetJid(ctx);
-                if (!target) return await ui.sendText(sock, ctx.from, `📌 Reply to a user or provide number.`, msg);
-                await sock.groupParticipantsUpdate(ctx.from, [target], 'remove');
-                await ui.sendText(sock, ctx.from, `👢 Removed @${target.split('@')[0]}`, msg);
-            }
-        },
-        {
-            name: ["promote"],
-            groupOnly: true,
-            react: "👑",
-            desc: "Promote user to admin",
-            async execute(sock, msg, ctx) {
-                const target = getTargetJid(ctx);
-                if (!target) return await ui.sendText(sock, ctx.from, `📌 Reply to a user.`, msg);
-                await sock.groupParticipantsUpdate(ctx.from, [target], 'promote');
-                await ui.sendText(sock, ctx.from, `👑 Promoted to Admin.`, msg);
-            }
-        },
-        {
-            name: ["demote"],
-            groupOnly: true,
-            react: "📉",
-            desc: "Demote admin to member",
-            async execute(sock, msg, ctx) {
-                const target = getTargetJid(ctx);
-                if (!target) return await ui.sendText(sock, ctx.from, `📌 Reply to an admin.`, msg);
-                await sock.groupParticipantsUpdate(ctx.from, [target], 'demote');
-                await ui.sendText(sock, ctx.from, `📉 Demoted to Member.`, msg);
-            }
-        },
-        {
-            name: ["mute", "lock"],
-            groupOnly: true,
-            react: "🔒",
-            desc: "Lock group (Admins only)",
-            async execute(sock, msg, ctx) {
-                await sock.groupSettingUpdate(ctx.from, 'announcement');
-                await ui.sendText(sock, ctx.from, `🔒 Group locked. Only admins can send messages.`, msg);
-            }
-        },
-        {
-            name: ["unmute", "unlock"],
-            groupOnly: true,
-            react: "🔓",
-            desc: "Unlock group (All members)",
-            async execute(sock, msg, ctx) {
-                await sock.groupSettingUpdate(ctx.from, 'not_announcement');
-                await ui.sendText(sock, ctx.from, `🔓 Group unlocked for all participants.`, msg);
-            }
-        },
-        {
-            name: ["gclink"],
-            groupOnly: true,
-            react: "🔗",
-            desc: "Get group invite link",
-            async execute(sock, msg, ctx) {
-                const code = await sock.groupInviteCode(ctx.from);
-                await ui.sendText(sock, ctx.from, `${ui.hudHeader("GROUP INVITE")}\n\n🔗 https://chat.whatsapp.com/${code}`, msg);
-            }
-        },
-        {
-            name: ["revoke"],
-            groupOnly: true,
-            react: "♻️",
-            desc: "Reset group invite link",
-            async execute(sock, msg, ctx) {
-                await sock.groupRevokeInvite(ctx.from);
-                await ui.sendText(sock, ctx.from, `♻️ Invite link revoked and regenerated.`, msg);
-            }
-        },
-        {
-            name: ["antilink"],
-            groupOnly: true,
-            react: "🛡️",
-            desc: "Toggle Anti-Link (.antilink on/off)",
-            async execute(sock, msg, ctx) {
-                const list = config.settings.antiLinkGroups;
-                const enabled = list.includes(ctx.from);
-                if (enabled) {
-                    config.settings.antiLinkGroups = list.filter(g => g !== ctx.from);
-                } else {
-                    config.settings.antiLinkGroups.push(ctx.from);
-                }
-                config.saveSettings();
-                await ui.sendText(sock, ctx.from, `🛡️ Anti-Link is now *${!enabled ? 'ON 🟢' : 'OFF 🔴'}*`, msg);
-            }
-        },
-        {
-            name: ["vcf"],
-            groupOnly: true,
-            react: "📇",
-            desc: "Export all group contacts as .vcf file",
-            async execute(sock, msg, ctx) {
-                const meta = await sock.groupMetadata(ctx.from);
-                let vcf = "";
-                meta.participants.forEach((p, idx) => {
-                    const num = p.id.split('@')[0];
-                    vcf += `BEGIN:VCARD\nVERSION:3.0\nFN:${meta.subject} #${idx + 1}\nTEL;type=CELL;type=VOICE;waid=${num}:+${num}\nEND:VCARD\n`;
-                });
-                await ui.sendFile(
-                    sock,
-                    ctx.from,
-                    { document: Buffer.from(vcf), mimetype: 'text/vcard', fileName: `${meta.subject.slice(0, 25)}_Contacts.vcf` },
-                    `📇 Exported \`${meta.participants.length}\` contacts.`,
-                    msg
-                );
-            }
-        }
-    ]
-};
+async function participants(c,arg,name) {
+  const action=({kick:'remove',remove:'remove',add:'add',promote:'promote',demote:'demote'})[name];
+  const id=target(c,arg);
+  const result=await c.sock.groupParticipantsUpdate(c.chat,[id],action);
+  const row=result?.[0];
+  if (Number(row?.status)!==200) throw new UserError('WhatsApp did not apply this change. Check the member, privacy settings and group permissions.');
+  await c.reply('Group membership updated · '+action);
+}
+async function groupChange(c,arg,name) {
+  const closed=['mute','lock'].includes(name);
+  await c.sock.groupSettingUpdate(c.chat,closed?'announcement':'not_announcement');
+  await c.reply(closed?'Group posting · admins only':'Group posting · all members');
+}
+async function toggle(c,arg,name) {
+  const key=({antilink:'antiLinkGroups',welcome:'welcomeGroups',goodbye:'goodbyeGroups'})[name];
+  const list=c.settings.value[key];
+  if (!['on','off'].includes(arg)) return c.reply(name+' is '+(list.includes(c.chat)?'on':'off')+'. Use on or off.');
+  c.settings.update({[key]:arg==='on'?[...new Set([...list,c.chat])]:list.filter(id=>id!==c.chat)});
+  await c.reply(name+' · '+arg);
+}
+async function changes(sock,store,event) {
+  const join=event.action==='add', leave=event.action==='remove';
+  if (!(join && store.value.welcomeGroups.includes(event.id) || leave && store.value.goodbyeGroups.includes(event.id))) return;
+  const n=event.participants?.length || 0;
+  if (n) await sock.sendMessage(event.id,{text:join?'Welcome to the group · '+n+' joined.':n+' left the group.'});
+}
+module.exports={section:'groups',changes,commands:[
+  cmd('ginfo gcinfo','Group info and admin count',async c=>{
+    const m=await c.sock.groupMetadata(c.chat);
+    await c.card('groups','*'+m.subject+'*\n'+m.participants.length+' members · '+m.participants.filter(p=>p.admin).length+' admins\nPosting · '+(m.announce?'admins only':'all members'));
+  },'group'),
+  cmd('add kick remove promote demote','Manage a member',participants,'moderator'),
+  cmd('mute lock unmute unlock','Change group posting access',groupChange,'moderator'),
+  cmd('antilink','Moderate group invite links',toggle,'moderator'),cmd('welcome goodbye','Toggle arrival or departure notices',toggle,'admin'),
+  cmd('link gclink','Show the group invite link',async c=>c.reply('https://chat.whatsapp.com/'+await c.sock.groupInviteCode(c.chat)),'moderator'),
+  cmd('revoke','Reset the group invite link',async c=>{await c.sock.groupRevokeInvite(c.chat);await c.reply('Invite link reset.');},'moderator'),
+  cmd('setname setdesc','Change group name or description',async(c,arg,n)=>{
+    if (!arg || arg.length>(n==='setname'?100:1500)) throw new UserError('Enter a name or a shorter description.');
+    if (n==='setname') await c.sock.groupUpdateSubject(c.chat,arg); else await c.sock.groupUpdateDescription(c.chat,arg);
+    await c.reply('Group details updated.');
+  },'moderator'),
+  cmd('tagall','Make a visible member announcement',async(c,arg)=>{
+    if (!arg || arg.length>500) throw new UserError('Add the announcement text.');
+    const members=c.metadata.participants.map(p=>jid(p.id));
+    if (members.length>250) throw new UserError('Member announcements support up to 250 participants.');
+    await c.send({text:arg+'\n\n'+members.map(id=>'@'+id.split('@')[0]).join(' '),mentions:members});
+  },'admin'),
+  cmd('poll','Create a poll with | between choices',async(c,arg)=>{
+    const [name,...opts]=arg.split('|').map(t=>t.trim());
+    if (!name || name.length>150 || opts.length<2 || opts.length>10 || opts.some(o=>!o || o.length>80) || new Set(opts).size!==opts.length) throw new UserError('Example: '+c.prefix+'poll Meeting day | Friday | Saturday');
+    await c.send({poll:{name,values:opts,selectableCount:1}});
+  },'group'),
+  cmd('del delete','Remove a quoted group message',async c=>{
+    if (!c.quoteId || !c.quoteSender) throw new UserError('Reply to the message to remove.');
+    await c.sock.sendMessage(c.chat,{delete:{remoteJid:c.chat,id:c.quoteId,participant:c.quoteSender,fromMe:c.myIds.includes(c.quoteSender)}});
+  },'moderator')
+]};

@@ -1,259 +1,76 @@
-<div align="center">
+# Kanishka NET
 
-<!-- LIVE ANIMATED CYBER WAVE HEADER -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:00F5FF,50:7B2CBF,100:FF007F&height=210&section=header&text=KANISHKA%20NET%20v4.5&fontSize=54&fontColor=FFFFFF&animation=twinkling&fontAlignY=38&desc=NEXT-GEN%20WHATSAPP%20MD%20AUTOMATION%20CORE&descAlignY=62&descSize=16" width="100%"/>
+![Kanishka MD command menu](assets/banner.jpg)
 
-<!-- LIVE ANIMATED NEON TYPING HUD -->
-<a href="https://github.com/nadeeshancloud-lang/kanishka-net-v4">
-  <img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=700&size=21&duration=2600&pause=900&color=00F5FF&center=true&vCenter=true&multiline=false&width=760&height=48&lines=%E2%9A%A1+KANISHKA+NET+v4.5+MASTER+EDITION+%E2%80%94+ONLINE;%F0%9F%9A%80+UNIVERSAL+1000%2B+SITE+DOWNLOADER+%7C+UP+TO+2GB;%F0%9F%91%81%EF%B8%8F+STEALTH+VIEW-ONCE+%26+ANTI-DELETE+%E2%9E%94+OWNER+INBOX;%F0%9F%94%A5+MULTI-SESSION+%7C+%3C1s+STATUS+AUTO-REACT+%7C+24%2F7+VPS" alt="Typing HUD" />
-</a>
+Kanishka MD is the Sinhala and English WhatsApp assistant for **Kanishka NET**, created by **MR. AMILA KANIHAKA**. Each linked account has its own settings and sends its connection card to its own WhatsApp inbox.
 
-<br/>
+## GitHub Codespaces එකෙන් පටන් ගන්න
 
-<!-- OFFICIAL MASTER BANNER -->
-<p align="center">
-  <img src="assets/banner.jpg" alt="KANISHKA NET v4.5 Master Banner" width="92%" style="border-radius: 16px;" />
-</p>
+1. [Open in Codespaces](https://codespaces.new/nadeeshancloud-lang/kanishka-net-v4) විවෘත කර `main` සඳහා Codespace එක create කරන්න. පරණ Codespace එකක වැඩ කරනවා නම් අලුත් code එක ලබාගෙන **Codespaces: Rebuild Container** ක්‍රියාත්මක කරන්න.
+2. Setup එක Node 24, FFmpeg, FFprobe, yt-dlp සහ එහි YouTube JavaScript dependencies සකස් කරනවා. Terminal එකේ **Media smoke passed** පෙනෙන තෙක් ඉන්න. සම්පූර්ණ පරීක්ෂණ නැවත ධාවනය සඳහා `npm test && npm run doctor && npm run smoke:media` භාවිත කරන්න.
+3. Private Codespaces terminal එකේ `npm start` ධාවනය කරන්න. WhatsApp → **Linked devices → Link a device** ගිහින් terminal QR එක scan කරන්න. ඉඩ අඩු නම් terminal එක විශාල කරන්න. QR එක සහ pairing code එක ගිණුම link කරන පුද්ගලයාට පමණක් පෙන්වන්න.
+4. ඔයාගේ **Message yourself** inbox එකට **Kanishka MD connected** banner එක එනවා. එම chat එකට `.menu` යවන්න. Menu එකට **Reply** කර අංකය යවන්න. අලුත් sessions පටන් ගන්නේ private mode එකෙන්.
+5. Status එකක්, ඔයාගේම කෙටි media clip එකක් සහ `.ping` එකක් පරීක්ෂා කරන්න. Code වෙනස් කළ විට QR එක නැවත scan කරන්න අවශ්‍ය වන්නේ session එක අහෝසි කර ඇත්නම් හෝ session දත්ත නැති වී ඇත්නම්. Codespace එක නවත්වන විට bot එකත් නවතිනවා.
 
-<!-- LIVE DYNAMIC STATUS & REPO BADGES -->
-<p align="center">
-  <img src="https://img.shields.io/badge/SYSTEM-ONLINE%2024%2F7-00F5FF?style=for-the-badge&logo=statuspage&logoColor=000000" />
-  <img src="https://img.shields.io/badge/VERSION-v4.5%20MASTER-7B2CBF?style=for-the-badge&logo=rocket&logoColor=FFFFFF" />
-  <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=node.js&logoColor=FFFFFF" />
-  <img src="https://img.shields.io/badge/ENGINE-BAILEYS%20MD-25D366?style=for-the-badge&logo=whatsapp&logoColor=FFFFFF" />
-</p>
+## Linux VPS
 
-<p align="center">
-  <a href="https://github.com/nadeeshancloud-lang/kanishka-net-v4/stargazers">
-    <img src="https://img.shields.io/github/stars/nadeeshancloud-lang/kanishka-net-v4?style=for-the-badge&color=FF007F&labelColor=0D1117" />
-  </a>
-  <a href="https://github.com/nadeeshancloud-lang/kanishka-net-v4/network/members">
-    <img src="https://img.shields.io/github/forks/nadeeshancloud-lang/kanishka-net-v4?style=for-the-badge&color=00F5FF&labelColor=0D1117" />
-  </a>
-  <img src="https://img.shields.io/github/repo-size/nadeeshancloud-lang/kanishka-net-v4?style=for-the-badge&color=7B2CBF&labelColor=0D1117" />
-  <img src="https://img.shields.io/github/last-commit/nadeeshancloud-lang/kanishka-net-v4?style=for-the-badge&color=00FF88&labelColor=0D1117" />
-  <img src="https://komarev.com/ghpvc/?username=kanishka-net-v4&label=LIVE+VIEWS&color=00F5FF&style=for-the-badge" />
-</p>
+Docker Engine සහ Compose තිබෙන VPS එකක repository එක clone කර එහි directory එකට යන්න. Private repository එක clone කිරීමට GitHub access අවශ්‍යයි. AI keys හෝ limits සැකසීමට අවශ්‍ය නම් `.env.example` එක `.env` ලෙස පිටපත් කර සංස්කරණය කරන්න.
 
-<!-- QUICK ACTION HUB BUTTONS -->
-<p align="center">
-  <a href="https://github.com/nadeeshancloud-lang/kanishka-net-v4/fork">
-    <img src="https://img.shields.io/badge/FORK%20REPO-0D1117?style=for-the-badge&logo=github&logoColor=00F5FF" />
-  </a>
-  <a href="https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=nadeeshancloud-lang/kanishka-net-v4">
-    <img src="https://img.shields.io/badge/LAUNCH%20CODESPACES-7B2CBF?style=for-the-badge&logo=visualstudiocode&logoColor=FFFFFF" />
-  </a>
-  <a href="#-session-එක-ගන්න--whatsapp-link-කරන-හැටි">
-    <img src="https://img.shields.io/badge/GET%20SESSION%20(QR%20%2F%20PAIR)-FF007F?style=for-the-badge&logo=whatsapp&logoColor=FFFFFF" />
-  </a>
-  <a href="https://www.clip7.online/app">
-    <img src="https://img.shields.io/badge/GET%20CLIP7%20APP-00F5FF?style=for-the-badge&logo=android&logoColor=000000" />
-  </a>
-</p>
+```sh
+docker compose build
+docker compose run --rm bot
+```
 
-<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%">
+Terminal QR එක scan කර connected card එක ලැබුණු විට Ctrl+C කර පහත command එක දෙන්න. Named volume එක session keys හා සැකසුම් තබා ගන්නවා.
 
-</div>
+```sh
+docker compose up -d
+docker compose logs --tail=40 bot
+```
 
----
+Docker නැති Linux host එකක `bash setup.sh` ක්‍රියාත්මක කර `bash run.sh` මගින් pair කරන්න. Setup එක Debian/Ubuntu, Alpine හා dnf සහිත distributions හඳුනා ගන්නවා. Native packages තිබීම distribution එක මත රඳා පවතිනවා. Install කර ඇති PM2 එකක් සහ Node 24 PATH එකේ තිබේ නම් `PATH="$PWD/.runtime/node/bin:$PWD/.runtime/yt/bin:$PATH" npm run pm2` භාවිත කළ හැකියි.
 
-##  KANISHKA NET v4.5?
+එකම session එකට එක bot process එකක් ධාවනය කරන්න. අතිරේක පෞද්ගලික ගිණුමක් link කිරීමට private terminal එකේ `node index.js --session second --pair INTERNATIONAL_NUMBER` භාවිත කරන්න. `--pair` ඉවත් කළ විට QR භාවිත කරනවා. Session නමක් නොදී ආරම්භ කළ විට කලින් link කළ ගිණුම් restore වෙනවා. Disconnect කිරීමට දුරකථනයේ **Linked devices** වෙතින් අදාළ device එක log out කරන්න. පරණ v4 session folders සහ හඳුනාගත හැකි settings අගයන් නැවත භාවිත කරනවා.
 
-**ＫＡＮＩＳＨＫＡ  ＮＥＴ `v4.5 Master Edition`** කියන්නේ තනිකරම **Speed, Stealth, සහ 24/7 Stability** ඉලක්ක කරගෙන build කරපු **Next-Gen Multi-Device WhatsApp Automation Core** එකක්. ඔයාට songs, HD videos, TikTok, FB, Insta, Movies, AI Tools වගේ හැමදේම එකම Cyber-HUD panel එකකින් **ගේමක් නැතුව** handle කරන්න මේකෙන් පුළුවන්!
+## Commands
 
-> **🔥 Built By:** `Amila Kanishka` • **Powered By:** `Node.js 20 + Baileys MD + yt-dlp + FFmpeg + PM2`
+| Command | Result |
+| --- | --- |
+| `.menu`, `.menu downloads`, `.allmenu` | Category banners, numbered replies and the installed commands with their aliases |
+| `.song TITLE`, `.video URL`, `.yts TITLE`, `.dl URL` | Pick a search result, then MP3 bitrate or available MP4 resolution. A completed upload includes the exact byte count. |
+| `.tt`, `.fb`, `.ig`, `.x`, `.soundcloud`, `.pin` + public URL | Audio or video formats the source actually offers |
+| `.movie TITLE`, `.series TITLE`, `.trailer TITLE` | Family-rated catalogue results, year, genre, official listing and trailer where available |
+| `.owner`, `.ai Who made you?` | Kanishka MD identifies its creator locally, including without an API key |
+| `.ai QUESTION`, `.groq QUESTION` | Sinhala or English AI answers with a configured Gemini or Groq key |
+| `.vv`, `.share`, `.save` | The owner requests a copy. The named sender can approve by sending a **new regular** photo or video with the share caption within five minutes. Delivery goes to the linked account’s own inbox. |
+| `.settings`, `.mode`, `.autostatus` | Per-account owner controls, including status views, reactions and prefix |
+| `.ginfo`, `.poll`, `.mute`, `.antilink`, `.welcome` | Group information, polls and admin-checked group management |
+| `.sticker`, `.tomp3`, `.tovn`, `.tts`, `.qr`, `.logo` | Convert regular attachments, create a voice note, QR or text graphic |
+| `.wiki`, `.weather Colombo`, `.currency 10 USD LKR`, `.calc`, `.quiz` | Information and local tools |
+| `.ping`, `.system` | Measured WhatsApp send acknowledgement time, process RAM and uptime |
 
----
+පළමු status එක ලැබෙන විටම read receipt සහ තෝරා ඇති reaction එක යවනවා. Network එක, WhatsApp සේවාව සහ VPS කලාපය මත ප්‍රමාදය වෙනස් වෙනවා. Download limits මුලින් 40 MiB, විනාඩි 15 සහ එක් media job එකක්. උපරිම අමතර jobs තුනක් queue වෙනවා. Temporary files upload එකෙන් පසු හෝ error එකකදී මකා දමනවා. ඇතැම් links source login, region restriction හෝ provider limits නිසා ලබාගත නොහැකියි.
 
-## 🚀 Flagship Master Features
+## Owner settings
 
-| Module | Power Feature | විස්තරය |
-| :--- | :--- | :--- |
-| 🟢 **Auto-Connect Card** | Instant Inbox Alert | Bot connect වුණු තත්පර 2කින් ඔයාගේම WhatsApp inbox එකට `banner.jpg` එක්ක Pro **SYSTEM ONLINE** card එකක් auto එනවා. |
-| 📥 **Universal Engine** | Keyword + Direct Link | `.song`, `.cong`, `.yt`, `.tt`, `.fb`, `.in`, `.mv`, `.pornhub` — නමක් ගැහුවත්, කෙලින්ම link එක දැම්මත් 100% වැඩ. |
-| 📦 **Exact Size & Choice HUD** | MP3 / MP4 / PTT / Doc | File එක download කරන්න කලින්ම **exact MB/GB size** එක පෙන්නලා `MP3`, `Doc`, `Voice Note`, `360p`, `720p`, `1080p`, `Details Card`, සහ `Channel Post` තෝරන්න දෙනවා. |
-| 👁️ **Stealth View-Once** | `.vv` ➔ Your Inbox | වෙන කෙනෙක් එවපු View-Once photo, video, හෝ voice එකකට `.vv` reply කළාම, එයාට නොදැනී **කෙලින්ම ඔයාගේම inbox එකට** recover වෙනවා. |
-| 🛡️ **Full Anti-Delete** | Text + Media Recovery | කවුරුහරි text, photo, video, sticker, හෝ voice note එකක් delete කළත් ඒ සැණින් **ඔයාගේ inbox එකට** auto forward වෙනවා. |
-| ⚡ **Status Quick-Watch** | `<1s` View & Auto-React | ඔයාගේ contacts වල status දාපු සැණින් තත්පර 1ට අඩුවෙන් auto watch වෙලා random emoji react වදිනවා. |
-| 🔑 **Multi-Session Core** | Live `.pair` Command | එකම VPS server එකේ WhatsApp numbers කිහිපයක් වුණත් `.pair 947xxxxxxxx` ගහලා live connect කරන්න පුළුවන්. |
-| 🎛️ **Interactive HUD Menu** | Number-Reply Control | දිග commands මතක තියාගන්න ඕන නෑ — `.menu` හෝ `.settings` ගහලා **අංකයකින් (`01`–`08`) reply** කළාම වැඩේ ඉවරයි. |
-
----
-
-<div align="center">
-  <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%">
-</div>
-
-## 🔐 Session එක ගන්න & WhatsApp Link කරන හැටි
-
-මෙහෙමයි වැඩේ — මේ bot එකේ external websites වල රස්තියාදු වෙන්න ඕන නෑ. **Built-in Dual Session Engine** එකෙන් **QR Code** හෝ **8-Digit Pairing Code** දෙකෙන් කැමති එකකින් තත්පර 10න් ඔයාගේ session එක හදාගන්න පුළුවන්!
-
-### 1️⃣ Method A — Crisp QR Code Login (වේගවත්ම & 100% Working)
-1. Terminal එකේ `npm start` run කරන්න.
-2. `🔐 Login — Press [Enter] for QR Code, or type number...` කියලා ආවම **මුකුත් type නොකර නිකන්ම `Enter` ඔබන්න**.
-3. Terminal එකේ QR එක වැටෙනවා වගේම, project root එකේ **`qr.png`** නමින් HD QR image එකකුත් auto හැදෙනවා.
-4. Phone එකේ **WhatsApp ➔ Linked Devices ➔ Link a Device** ගිහින් scan කරපු ගමන් session එක `sessions/owner_main/` ඇතුළේ auto save වෙලා `qr.png` එකත් auto delete වෙනවා!
-
-### 2️⃣ Method B — 8-Digit Pairing Code Login (Phone එකෙන්ම Link කරන්න)
-1. Terminal එකේ `npm start` run කරලා login prompt එක ආවම ඔයාගේ WhatsApp number එක country code එකත් එක්ක ගහන්න *(උදා: `94771234567`)* ➔ **Enter**.
-2. එන අංක 8ක Code එක *(උදා: `ABCD-1234`)* Phone එකේ **WhatsApp ➔ Linked Devices ➔ Link a Device ➔ Link with phone number instead** වලට දාලා connect කරගන්න.
-
-### 3️⃣ Method C — තව Numbers Add කරන්න (Multi-Session Live Pair)
-Bot online ඉන්න වෙලාවෙම WhatsApp එකේ මේ command එක ගහන්න:
 ```text
-.pair 94771234567
-```
-> 🔑 එවෙලෙම අලුත් number එකට 8-digit Pairing Code එක inbox එකටම generate වෙලා එනවා!
-
-> ⚠️ **Security Note:** ඔයාගේ `sessions/` folder එක කවදාවත් කාටවත් share කරන්නවත්, public repo එකකට push කරන්නවත් එපා (`.gitignore` එකෙන් ඒක දැනටමත් protect කරලා තියෙන්නේ).
-
----
-
-## 🎮 Master Command Matrix
-
-<details>
-<summary><b>📥 01. Media & Universal Downloader Commands (Click to Expand)</b></summary>
-<br/>
-
-| Command | Aliases | වැඩ කරන විදිය (Keyword + Link) |
-| :--- | :--- | :--- |
-| `.song` | `.cong`, `.play`, `.yt`, `.video`, `.yts`, `.ytmp3`, `.ytmp4` | YouTube Search හෝ Direct Link ➔ MP3 / Doc / PTT / 360p / 720p / 1080p + Exact Sizes + Details Card |
-| `.tt` | `.tiktok` | TikTok Keyword Search හෝ Link ➔ No-Watermark HD/SD Video + MP3 |
-| `.fb` | `.facebook` | Facebook Reels & Videos HD Downloader |
-| `.in` | `.ig`, `.insta` | Instagram Reels & Posts HD Downloader |
-| `.mv` | `.movie` | HD Movie Search + Details Card + Torrent/Magnet + Trailer MP4 |
-| `.pornhub` | `.ph` | Keyword Search හෝ Direct Link Downloader (18+) |
-| `.dl` | `.dn`, `.x` | Universal 1,000+ Site Downloader (X/Twitter, Reddit, SoundCloud, Bilibili...) |
-
-</details>
-
-<details>
-<summary><b>🧠 02. AI Studio, Stealth & Media Lab Commands (Click to Expand)</b></summary>
-<br/>
-
-| Command | Aliases | වැඩ කරන විදිය |
-| :--- | :--- | :--- |
-| `.vv` | `.VV` | Reply කරපු View-Once Photo/Video/Voice එක **කෙලින්ම ඔයාගේ Inbox එකට** Stealth recover කරයි |
-| `.vvh` | `.save` | View-Once හෝ Status media එක ඉන්න chat එකටම save කරයි |
-| `.ss` | `.screenshot` | ඕනෑම website එකක HD Screenshot එකක් ගනී (`.ss clip7.online`) |
-| `.ai` | `.ask` | Zero-Key Fast AI Chat Assistant |
-| `.flux` | `.imgai`, `.imagine` | HD AI Image Generator (1024×1024) |
-| `.tts` | — | Text ➔ Voice Note (`.tts si ආයුබෝවන්` / `.tts en Hello`) |
-| `.s` | `.sticker` | Photo / Short Video ➔ WhatsApp Sticker |
-| `.toimg` | — | Sticker ➔ HD PNG Image |
-| `.tomp3` | — | Video ➔ 192kbps MP3 Audio |
-| `.wiki` | — | Wikipedia Summary + Thumbnail Card |
-| `.weather` | — | Live City Weather Telemetry |
-| `.qr` | `.toqr` | ඕනෑම Link/Text එකකට Instant QR Code |
-
-</details>
-
-<details>
-<summary><b>⚙️ 03. Owner Control & Automation Suite (Click to Expand)</b></summary>
-<br/>
-
-| Command | Aliases | වැඩ කරන විදිය |
-| :--- | :--- | :--- |
-| `.menu` | `.help` | Flagship Master Control HUD Menu |
-| `.allmenu` | — | සියලුම Commands එකපාර පෙන්වයි |
-| `.settings` | `.setting` | Live Toggle Panel (Mode, Status Watch/React, Anti-Delete, Auto-VV, Anti-Call) |
-| `.mode` | — | Public / Private mode මාරු කරයි (`.mode public` / `.mode private`) |
-| `.alive` | `.ping`, `.system` | Live Speed (`ms`), Uptime, RAM Bar & Active Sessions |
-| `.pair` | — | Multi-Session 8-Digit Pairing Code Generator |
-| `.jid` | — | ඉන්න Chat / Group / Channel එකේ JID එක ගනී |
-| `.setjid` | — | Default Channel/Group JID එක set කරයි |
-| `.fc` | — | Reply කරපු message/media එක Channel එකට forward කරයි |
-| `.bmsg` | — | Auto Unblock ➔ Send ➔ Re-block (`.bmsg 9477... \| Hello`) |
-| `.grelay` | — | Shared Group Hidden-Tag Relay |
-| `.relay` | — | Secondary Connected Session එක හරහා message යවයි |
-| `.shedmsg` | — | Scheduled Reminder Message (`.shedmsg 10 \| Reminder`) |
-| `.getpp` | — | HD Profile Picture Grabber |
-| `.del` | — | Replied Message Delete |
-| `.block` | `.unblock` | Contact Block / Unblock |
-
-</details>
-
----
-
-<div align="center">
-  <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%">
-</div>
-
-## ☁️ Deployment Hub (24/7/365 Run කරන හැටි)
-
-### ⚡ Option 1: GitHub Codespaces (Instant Testing — 1 Minute)
-1. උඩ තියෙන **FORK REPO** click කරලා, **LAUNCH CODESPACES** ඔබන්න.
-2. Terminal එකේ මේ command එක run කරන්න:
-```bash
-chmod +x setup.sh && bash setup.sh && npm start
+.settings statusview on
+.settings statusreact on
+.settings statusEmoji 🤍
+.settings reactions on
+.settings reactionEmoji ✅
+.settings banners on
+.settings chat off
+.settings prefix !
+.mode private
 ```
 
-### 🛡️ Option 2: Oracle Cloud / Ubuntu VPS (24/7/365 Non-Stop Production)
-1GB RAM Always Free VPS එකක වුණත් 2GB files crash නොවී run කරන්න මේ commands පිළිවෙළට ගහන්න:
+Prefix එක වෙනස් කළ පසු අලුත් prefix එක භාවිත කරන්න. Modes ලෙස `private`, `public`, `inbox`, `groups` තෝරාගත හැකියි. `settings chat on` දුන් විට mode එකෙන් අවසර ලැබෙන direct chats වල සාමාන්‍ය ප්‍රශ්න AI සේවාවට යවනවා. `.env` තුළ `GEMINI_API_KEY` හෝ `GROQ_API_KEY` දමා bot එක restart කරන්න. API key එක chat එකට යැවීමට අවශ්‍ය නැහැ. Host එකේ `MAX_MEDIA_MB`, `MAX_MEDIA_SECONDS`, `MEDIA_CONCURRENCY` වෙනස් කළ හැකියි.
 
-**1. 4GB Swap Memory එක Add කරන්න:**
-```bash
-sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-```
+## Credits and technical references
 
-**2. Clone & Auto-Install (`Node.js 20`, `yt-dlp`, `ffmpeg`, `PM2`):**
-```bash
-git clone [https://github.com/nadeeshancloud-lang/kanishka-net-v4.git](https://github.com/nadeeshancloud-lang/kanishka-net-v4.git)
-cd kanishka-net-v4
-chmod +x setup.sh && bash setup.sh
-```
-
-**3. පළවෙනි පාර WhatsApp Link කරලා `Ctrl + C` ඔබන්න:**
-```bash
-npm start
-```
-
-**4. PM2 වලින් 24/7/365 Background Mode Start කරන්න:**
-```bash
-pm2 start ecosystem.config.js
-pm2 save
-pm2 startup
-```
-> 💡 `pm2 startup` ගැහුවම පෙන්නන `sudo env PATH=...` command එක copy-paste කරලා Enter ඔබන්න — එතකොට VPS එක reboot වුණත් bot auto-start වෙනවා!
-
-**🔄 පස්සේ Bot Update කරන්න (Session නැති නොවී):**
-```bash
-cd ~/kanishka-net-v4 && git pull && npm install && pm2 restart kanishka-net-v4
-```
-
----
-
-## 🛠️ Config & Pro Tips
-
-* **Owner Number & Prefix:** `config.js` file එකේ `OWNER_NUMBER` සහ `PREFIX` ඔයාට ඕන විදියට වෙනස් කරගන්න.
-* **Custom Banner:** `assets/banner.jpg` file එක replace කළාම Connect Card, `.menu`, සහ `.settings` ඔක්කොගෙම banner එක auto update වෙනවා.
-* **YouTube Cloud IP Fix:** Cloud VPS එකකදී YouTube *"Sign in to confirm you're not a bot"* කියලා ආවොත්, ඔයාගේ browser YouTube cookies export කරලා `data/cookies.txt` විදියට save කරන්න — `yt-dlp` engine එක ඒක auto-detect කරනවා.
-
----
-
-<div align="center">
-
-## 🌐 Connect with Kanishka Net
-
-<p align="center">
-  <a href="https://youtube.com/@kanishkanet">
-    <img src="https://img.shields.io/badge/YouTube-Kanishka%20Net-FF0000?style=for-the-badge&logo=youtube&logoColor=white" />
-  </a>
-  <a href="https://whatsapp.com/channel/0029VbCRifW5Ui2d00DILX3c">
-    <img src="https://img.shields.io/badge/WhatsApp-Official%20Channel-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
-  </a>
-  <a href="https://www.clip7.online/app">
-    <img src="https://img.shields.io/badge/Clip7-Download%20App-00F5FF?style=for-the-badge&logo=googleplay&logoColor=000000" />
-  </a>
-</p>
-
-<br/>
-
-> **⚠️ Disclaimer:** මෙම bot පද්ධතිය අධ්‍යාපනික සහ පෞද්ගලික automation කටයුතු සඳහා පමණක් නිර්මාණය කර ඇත. WhatsApp Terms of Service වලට අනුකූලව වගකීමෙන් භාවිතා කරන්න.
-
-**⭐ මේ project එක සුපිරි නම් Repo එකට Star එකක් දාලා සපෝට් එකක් දෙන්න!**
-
-<!-- LIVE ANIMATED CYBER WAVE FOOTER -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:FF007F,50:7B2CBF,100:00F5FF&height=130&section=footer&text=%C2%A9%202026%20KANISHKA%20NET%20%E2%80%A2%20ALL%20RIGHTS%20RESERVED&fontSize=16&fontColor=FFFFFF&fontAlignY=72" width="100%"/>
-
-</div>
+- [Baileys connection and QR handling](https://baileys.wiki/docs/socket/connecting/) and [Baileys source](https://github.com/WhiskeySockets/Baileys)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [YouTube JavaScript setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
+- [Asitha MD public reference project](https://github.com/shehanbimsara/ASITHA-MD) for the song/video and online-status menu references
+- [Apple Search API](https://performance-partners.apple.com/search-api), [Open-Meteo](https://open-meteo.com/), [Gemini](https://ai.google.dev/gemini-api/docs) and [Groq](https://console.groq.com/docs)
+- [GitHub Codespaces](https://docs.github.com/en/codespaces/developing-in-a-codespace/creating-a-codespace-for-a-repository)

@@ -1,19 +1,12 @@
 {
-  "mode": "public",
-  "autoStatusView": true,
-  "autoStatusReact": true,
-  "statusEmojis": [
-    "💚",
-    "🔥",
-    "⚡",
-    "❤️",
-    "👑",
-    "✨"
-  ],
-  "antiDelete": true,
+  "mode": "private",
+  "statusView": true,
+  "statusReact": true,
+  "statusEmoji": "🤍",
+  "reactions": true,
+  "reactionEmoji": "✅",
+  "banners": true,
+  "autoAI": false,
   "antiCall": false,
-  "autoVV": false,
-  "autoDoneReact": true,
-  "defaultChannelJid": "",
-  "antiLinkGroups": []
+  "autoRead": false
 }

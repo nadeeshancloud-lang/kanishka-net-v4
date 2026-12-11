@@ -1,110 +1,33 @@
-const os = require('os');
-const config = require('../config');
-
-function formatUptime(ms) {
-    const sec = Math.floor(ms / 1000);
-    const d = Math.floor(sec / 86400);
-    const h = Math.floor((sec % 86400) / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    return `${d > 0 ? `${d}d ` : ''}${h}h ${m}m ${s}s`;
+'use strict';
+const path = require('node:path');
+const fs = require('node:fs');
+const { ROOT } = require('../config');
+const cards = {menu:'banner',connected:'connected',downloads:'downloads',movies:'movies',studio:'studio',tools:'tools',groups:'groups',settings:'settings',games:'games'};
+function size(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'unknown';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KiB';
+  return (bytes / 1048576).toFixed(1) + ' MiB';
 }
-
-function getRamBar() {
-    const total = os.totalmem();
-    const used = total - os.freemem();
-    const pct = Math.min(100, Math.round((used / total) * 100));
-    const filled = Math.round(pct / 10);
-    return `[${'█'.repeat(filled)}${'░'.repeat(10 - filled)}] ${pct}%`;
+function time(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return 'unknown';
+  const n = Math.floor(sec);
+  return n >= 3600 ? [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map((x,i)=>i?String(x).padStart(2,'0'):x).join(':') :
+    Math.floor(n/60) + ':' + String(n%60).padStart(2,'0');
 }
-
-function hudHeader(title, subtitle = "Next-Gen WhatsApp Automation Core") {
-    return `乂  *${title}*  \`${config.VERSION}\`\n> _${subtitle}_`;
+async function card(send,enabled,kind,caption) {
+  const file = path.join(ROOT,'assets',(cards[kind] || cards.menu) + '.jpg');
+  if (enabled && fs.existsSync(file)) {
+    try { return await send({image:{url:file},caption}); }
+    catch { /* Text still works if the WhatsApp media upload fails. */ }
+  }
+  return send({text:caption});
 }
-
-function formatBytes(bytes) {
-    if (!bytes || isNaN(bytes) || bytes <= 0) return "Auto";
-    const units = ['B', 'KB', 'MB', 'GB'];
-    let i = 0;
-    let val = Number(bytes);
-    while (val >= 1024 && i < units.length - 1) {
-        val /= 1024;
-        i++;
-    }
-    return `${val.toFixed(1)} ${units[i]}`;
+class UserError extends Error {}
+async function json(url, options = {}) {
+  const response = await fetch(url, { ...options, signal:AbortSignal.timeout(14_000),
+    headers:{'User-Agent':'KanishkaNET/5.0 (WhatsApp assistant)',...options.headers} });
+  if (!response.ok) throw new UserError(response.status === 429 ? 'The provider is busy. Try again shortly.' : 'The provider could not complete this request (' + response.status + ').');
+  return response.json();
 }
-
-async function sendText(sock, jid, body, quoted = null) {
-    return await sock.sendMessage(
-        jid,
-        { text: `${body}${config.TEXT_FOOTER}` },
-        quoted ? { quoted } : {}
-    );
-}
-
-async function editStatus(sock, jid, key, body) {
-    try {
-        return await sock.sendMessage(jid, {
-            text: `${body}${config.TEXT_FOOTER}`,
-            edit: key
-        });
-    } catch {
-        return await sendText(sock, jid, body);
-    }
-}
-
-async function sendCard(sock, jid, imageSource, caption, quoted = null) {
-    const imgPayload = Buffer.isBuffer(imageSource)
-        ? imageSource
-        : imageSource
-            ? { url: imageSource }
-            : config.BANNER_BUFFER;
-
-    if (!imgPayload) {
-        return await sendText(sock, jid, caption, quoted);
-    }
-
-    try {
-        return await sock.sendMessage(
-            jid,
-            { image: imgPayload, caption: `${caption}${config.TEXT_FOOTER}` },
-            quoted ? { quoted } : {}
-        );
-    } catch {
-        if (config.BANNER_BUFFER && !Buffer.isBuffer(imageSource)) {
-            return await sock.sendMessage(
-                jid,
-                { image: config.BANNER_BUFFER, caption: `${caption}${config.TEXT_FOOTER}` },
-                quoted ? { quoted } : {}
-            );
-        }
-        return await sendText(sock, jid, caption, quoted);
-    }
-}
-
-// Clean File Upload (NO "get app" link — strictly clean footer)
-async function sendFile(sock, jid, mediaPayload, caption = "", quoted = null) {
-    const finalPayload = { ...mediaPayload };
-    if (caption !== null) {
-        finalPayload.caption = `${caption}${config.FILE_FOOTER}`.trim();
-    }
-    return await sock.sendMessage(jid, finalPayload, quoted ? { quoted } : {});
-}
-
-async function sendReact(sock, jid, key, emoji) {
-    try {
-        await sock.sendMessage(jid, { react: { text: emoji, key } });
-    } catch {}
-}
-
-module.exports = {
-    formatUptime,
-    getRamBar,
-    hudHeader,
-    formatBytes,
-    sendText,
-    editStatus,
-    sendCard,
-    sendFile,
-    sendReact
-};
+module.exports = {cards,size,time,card,json,UserError};
