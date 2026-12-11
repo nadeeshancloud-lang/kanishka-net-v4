@@ -1,63 +1,72 @@
 'use strict';
-const { spawn } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const config = require('../config');
-const { UserError } = require('./ui');
-
+const {spawn}=require('node:child_process');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const cfg=require('../config');
+const {UserError}=require('./ui');
 class JobQueue {
-  constructor(limit, waiting = 3) { this.limit = limit; this.waiting = waiting; this.active = 0; this.keys = new Set(); this.line = []; }
-  async use(key, fn) {
-    if (this.keys.has(key)) throw new UserError('Your previous media request is still running.');
-    if (this.active >= this.limit && this.line.length >= this.waiting) throw new UserError('The media queue is full. Try again shortly.');
+  constructor(limit,waiting=3){this.limit=limit;this.waiting=waiting;this.active=0;this.keys=new Set();this.line=[];}
+  async use(key,fn) {
+    if(this.keys.has(key))throw new UserError('Your previous media request is still running.');
+    if(this.active>=this.limit && this.line.length>=this.waiting)throw new UserError('The media queue is full. Try again shortly.');
     this.keys.add(key);
-    if (this.active >= this.limit) await new Promise(resolve => this.line.push(resolve));
-    else this.active++;
-    try { return await fn(); }
-    finally { this.keys.delete(key); const next = this.line.shift(); if (next) next(); else this.active--; }
+    if(this.active>=this.limit)await new Promise(resolve=>this.line.push(resolve));else this.active++;
+    try{return await fn();}
+    finally{this.keys.delete(key);const next=this.line.shift();if(next)next();else this.active--;}
   }
 }
-const queue = new JobQueue(config.jobs);
-function diskUsage(dir) {
-  return fs.readdirSync(dir,{withFileTypes:true}).reduce((sum,entry) => {
-    if (!entry.isFile()) return sum;
-    try { return sum + fs.statSync(path.join(dir,entry.name)).size; } catch { return sum; }
-  },0);
+const queue=new JobQueue(cfg.jobs);
+function failure(stderr) {
+  if(/confirm.*not a bot|sign in to confirm|login_required|cookies.*needed/i.test(stderr))
+    return new UserError('YouTube requires verification for this host. Add your own Netscape cookies file at data/cookies.txt on the host, then retry. Use .checkmedia for the host diagnosis.','YOUTUBE_AUTH');
+  if(/HTTP Error 403|status code 403|Forbidden/i.test(stderr))
+    return new UserError('The source denied this download (403). Check the host cookies, current yt-dlp and any required PO token. Use .checkmedia.','SOURCE_403');
+  if(/requested format.*not available/i.test(stderr))return new UserError('This format changed at the source. Open a new media card and select again.','FORMAT_CHANGED');
+  if(/no space left|ENOSPC/i.test(stderr))return new UserError('The host has insufficient temporary disk space.','DISK_FULL');
+  if(/not available in your country|geo.restricted/i.test(stderr))return new UserError('This source is unavailable in the host’s region.','SOURCE_REGION');
+  if(/private video|video unavailable|removed|does not exist/i.test(stderr))return new UserError('This item is private, removed or unavailable.','SOURCE_UNAVAILABLE');
+  return new UserError('The media tool could not complete this file. Run .checkmedia and inspect the host log.','MEDIA_PROCESS');
 }
-function run(exe, args, {cwd, timeout = 120_000, output = 4*1024*1024, diskLimit = config.maxBytes*3} = {}) {
-  return new Promise((resolve,reject) => {
-    const posix = process.platform !== 'win32';
-    const child = spawn(exe,args,{cwd, shell:false, detached:posix, windowsHide:true, stdio:['ignore','pipe','pipe']});
-    let problem, chunks = [], length = 0;
-    const stop = message => {
-      if (problem) return;
-      problem = new UserError(message);
-      try { if (posix) process.kill(-child.pid,'SIGKILL'); else child.kill('SIGKILL'); } catch {}
+function run(exe,args,{cwd,timeout=120_000,output=4*1024*1024,diskLimit=cfg.maxBytes*3,onData}={}) {
+  return new Promise((resolve,reject)=>{
+    const posix=process.platform!=='win32',child=spawn(exe,args,{cwd,shell:false,detached:posix,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    let problem,length=0,stderr='',chunks=[];
+    const stop=message=>{
+      if(problem)return;problem=new UserError(message);
+      try{if(posix)process.kill(-child.pid,'SIGKILL');else child.kill('SIGKILL');}catch{}
     };
-    const timer = setTimeout(()=>stop('The media job reached its time limit.'), timeout);
-    const watch = cwd && setInterval(() => {
-      try { if (diskUsage(cwd) > diskLimit) stop('The media job exceeds the temporary storage limit.'); } catch {}
-    },600);
-    function clear() { clearTimeout(timer); if (watch) clearInterval(watch); }
-    child.stdout.on('data', data => {
-      length += data.length;
-      if (length > output) stop('The provider returned too much metadata.');
-      else chunks.push(data);
+    const timer=setTimeout(()=>stop('The media job reached its time limit.'),timeout);
+    const watch=cwd && setInterval(()=>{
+      try{
+        const used=fs.readdirSync(cwd,{withFileTypes:true}).filter(e=>e.isFile()).reduce((sum,e)=>sum+fs.statSync(path.join(cwd,e.name)).size,0);
+        if(used>diskLimit)stop('The media job exceeds the temporary storage limit.');
+      }catch{}
+    },1500);
+    const clear=()=>{clearTimeout(timer);if(watch)clearInterval(watch);};
+    child.stdout.on('data',data=>{
+      if(onData){onData(data);return;}
+      length+=data.length;if(length>output)stop('The provider returned too much metadata.');else chunks.push(data);
     });
-    child.stderr.resume();
-    child.once('error', err => { clear(); reject(new UserError(err.code === 'ENOENT' ? 'A media tool is missing. Run npm run doctor on the host.' : 'The media tool could not start.')); });
-    child.once('close', code => {
+    child.stderr.on('data',data=>{stderr=(stderr+data.toString('utf8')).slice(-16000);});
+    child.once('error',err=>{clear();reject(new UserError(err.code==='ENOENT'?'A media tool is missing. Run npm run doctor on the host.':'The media tool could not start.','TOOL_MISSING'));});
+    child.once('close',code=>{
       clear();
-      if (problem || code !== 0) return reject(problem || new UserError('The source or format is unavailable, restricted, or exceeds the configured limits.'));
+      if(problem || code!==0)return reject(problem || failure(stderr));
       resolve(Buffer.concat(chunks).toString('utf8').trim());
     });
   });
 }
+async function diskCheck(dir,expected=0) {
+  const stats=await fs.promises.statfs(dir);
+  const needed=Math.max(128*1024*1024,expected*2.6+128*1024*1024);
+  if(stats.bavail*stats.bsize<needed)throw new UserError('The host needs more temporary disk space for this format.','DISK_FULL');
+}
 function job(ctx,fn) {
-  return queue.use(ctx.self + '/' + ctx.sender, async () => {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(),'kanishka-'));
-    try { return await fn(dir); } finally { await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:2}); }
+  return queue.use(ctx.self+'/'+ctx.sender,async()=>{
+    const dir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'kanishka-'));
+    try{await diskCheck(dir);return await fn(dir);}
+    finally{await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:300});}
   });
 }
-module.exports = { JobQueue,queue,run,job };
+module.exports={JobQueue,queue,run,job,diskCheck,failure};

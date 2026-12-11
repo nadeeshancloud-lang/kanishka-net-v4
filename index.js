@@ -7,14 +7,15 @@ if (fs.existsSync(path.join(__dirname,'.env'))) process.loadEnvFile(path.join(__
 const cfg = require('./config');
 const {registry,createRouter,createInbox} = require('./utils/router');
 const {jid} = require('./utils/messages');
-const {card} = require('./utils/ui');
+const {card,connected} = require('./utils/ui');
+const {transport,messageId}=require('./utils/transport');
 const group = require('./plugins/group');
 const catalog = registry([require('./plugins/owner'),require('./plugins/media'),require('./plugins/tools_ai'),require('./plugins/utilities'),require('./plugins/creative'),group]);
 function labelOK(s) { return /^[a-zA-Z0-9_-]{1,64}$/.test(s); }
 function options(argv) {
   const opt={};
   for(let i=0;i<argv.length;i++){
-    if(!['--session','--pair'].includes(argv[i]) || !argv[i+1]) throw Error('Use npm start or node index.js --session NAME [--pair NUMBER].');
+    if(!['--session','--pair','--test-upload'].includes(argv[i]) || !argv[i+1]) throw Error('Use npm start or node index.js --session NAME [--pair NUMBER].');
     opt[argv[i].slice(2)]=argv[++i];
   }
   if (opt.session && !labelOK(opt.session)) throw Error('Invalid session name.');
@@ -22,6 +23,7 @@ function options(argv) {
     opt.pair=opt.pair.replace(/[\s()+-]/g,'');
     if (!/^[1-9]\d{6,14}$/.test(opt.pair)) throw Error('Use an international WhatsApp number.');
   }
+  if (opt['test-upload'] && !['all','video','audio','document','ptt'].includes(opt['test-upload'])) throw Error('Choose all, video, audio, document or ptt for --test-upload.');
   return opt;
 }
 function labels(base, opt) {
@@ -44,12 +46,11 @@ function greetOnce(directory,settings) {
   let pending;
   return async (account,identityBytes,send)=>{
     const id=crypto.createHash('sha256').update(account).update(Buffer.from(identityBytes || [])).digest('hex');
-    if (cfg.readJson(file,{}).id===id) return;
+    if (cfg.readJson(file,{}).id===id && cfg.readJson(file,{}).revision===2) return;
     if (pending) return pending;
     pending=(async()=>{
-      await card(send,settings.value.banners,'connected','*Kanishka MD connected*\nThis WhatsApp account is linked to Kanishka NET.\n\n'+
-        settings.value.prefix+'menu  ·  Browse commands\n'+settings.value.prefix+'settings  ·  Owner controls');
-      cfg.writeJson(file,{id});
+      await card(send,true,'connected',connected(settings.value,catalog.names.size));
+      cfg.writeJson(file,{id,revision:2});
     })();
     try { await pending; } finally { pending=undefined; }
   };
@@ -57,7 +58,7 @@ function greetOnce(directory,settings) {
 function reconnectDelay(attempt,random=Math.random) {
   return Math.min(60_000,1000*2**Math.min(6,attempt))+Math.floor(random()*500);
 }
-async function makeSocket(wa,state,logger) {
+async function makeSocket(wa,state,logger,cache) {
   const current = await wa.fetchLatestWaWebVersion({ timeout: 10_000 });
   const resolved = current.isLatest ? current : await wa.fetchLatestBaileysVersion({ timeout: 8_000 });
   if (!resolved.isLatest || !Array.isArray(resolved.version) || resolved.version.length !== 3 ||
@@ -66,17 +67,19 @@ async function makeSocket(wa,state,logger) {
   }
   return wa.default({version:resolved.version,auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:false,
     syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,
-    connectTimeoutMs:30_000,defaultQueryTimeoutMs:30_000,getMessage:async()=>undefined});
+    connectTimeoutMs:30_000,defaultQueryTimeoutMs:60_000,getMessage:async key=>cache?.get(key.id)});
 }
 async function startSession(wa,label,base,opt,logger) {
   const directory=path.join(base,label);
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const unlock=await lockDirectory(directory), settings=cfg.settingsStore(directory), greet=greetOnce(directory,settings);
   const reminders=require('./utils/reminders').reminders(directory);
-  let stopped=false, timer, attempt=0, current, stopJoin, reminderTimer;
+  const cache=new (require('./utils/replyEngine').TimedMap)(500,20*60_000);
+  const welcomeId=messageId();
+  let stopped=false, timer, attempt=0, current, stopJoin, reminderTimer, testTimer, testStarted=false;
   const stop=()=>{
     if(stopped) return;
-    stopped=true; clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);
+    stopped=true; clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);clearTimeout(testTimer);
     if(current) current.end(undefined);
     unlock();
   };
@@ -88,16 +91,28 @@ async function startSession(wa,label,base,opt,logger) {
   async function connect() {
     const {state,saveCreds}=await wa.useMultiFileAuthState(directory);
     if(stopped) return;
-    const sock=await makeSocket(wa,state,logger);
+    const sock=await makeSocket(wa,state,logger,cache);
     if (stopped) { sock.end(undefined); return; }
     current=sock;
-    const router=createRouter(sock,settings,catalog,()=>[label],reminders);
+    const wire=transport(sock,cache);
+    const router=createRouter(sock,settings,catalog,()=>[label],reminders,wire);
     const active=()=>current===sock && !stopped;
     const inbox=createInbox(msg=>active() && router.handle(msg),e=>console.error('Message event:',e.name));
     const report=fn=>(...args)=>{if(active()) Promise.resolve().then(()=>fn(...args)).catch(e=>console.error('Session event:',label,e.name));};
     sock.ev.on('creds.update',report(saveCreds));
-    let codeAsked=false, announced=false;
-    sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr})=>{
+    let codeAsked=false, announced=false, welcomeAttempts=0;
+    const notify=async()=>{
+      if(!active())return;
+      const self=jid(sock.user?.id || state.creds.me?.id);
+      if(!self)return;
+      try { await greet(self,state.creds.signedIdentityKey?.public,payload=>wire.send(self,payload,{messageId:welcomeId})); }
+      catch(error){
+        console.error('Connected card pending:',label,error.code || error.output?.statusCode || error.name);
+        if(active() && ++welcomeAttempts<6)stopJoin=setTimeout(notify,Math.min(30000,welcomeAttempts*4000));
+      }
+    };
+    sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr,receivedPendingNotifications})=>{
+      if(receivedPendingNotifications && sock.user){clearTimeout(stopJoin);stopJoin=setTimeout(notify,1200);}
       if(connection==='close') {
         current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
@@ -121,11 +136,27 @@ async function startSession(wa,label,base,opt,logger) {
       if(connection==='open') {
         attempt=0;
         const self=jid(sock.user?.id);
-        const notify=()=>greet(self,state.creds.signedIdentityKey?.public,payload=>router.send(self,payload));
         const deliver=()=>reminders.deliver((p,o)=>sock.sendMessage(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
         clearInterval(reminderTimer); reminderTimer=setInterval(deliver,15_000); reminderTimer.unref(); void deliver();
         console.log('Connected · '+label);
-        try { await notify(); } catch { if(active()) stopJoin=setTimeout(()=>{if(active()) notify().catch(()=>console.error('Connected banner pending.'));},3500); }
+        clearTimeout(stopJoin);stopJoin=setTimeout(notify,4000);
+        if(opt['test-upload'] && !testStarted){
+          testStarted=true;
+          testTimer=setTimeout(async()=>{
+            let uploaded=0;
+            const send=async payload=>{
+              const result=await wire.send(self,payload);
+              uploaded++;console.log('WhatsApp upload sent · '+Object.keys(payload).find(k=>['audio','video','document'].includes(k))+' · '+result.key.id);
+              return result;
+            };
+            try{
+              await require('./plugins/media').testMedia({self,sender:self,selfSend:send,react:async()=>{},
+                reply:async text=>console.log(text),prefix:settings.value.prefix},opt['test-upload']);
+              console.log('LIVE UPLOAD PASSED · '+uploaded+' files sent to the linked account inbox');
+            }catch(error){console.error('LIVE UPLOAD FAILED · '+error.message);process.exitCode=1;}
+            finally{stop();}
+          },7000);
+        }
       }
     }));
     sock.ev.on('messages.upsert',report(async({messages,type})=>{

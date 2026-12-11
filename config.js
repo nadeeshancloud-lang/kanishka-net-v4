@@ -59,5 +59,5 @@ function bounded(value, fallback, min, max) {
 module.exports = { ROOT,STATE,BASE,MODES,BOOL_KEYS,settingsFrom,settingsStore,validEmoji,bounded,readJson,writeJson,
   brand:'Kanishka NET', persona:'Kanishka MD', creator:'MR. AMILA KANIHAKA',
   repo:'https://github.com/nadeeshancloud-lang/kanishka-net-v4',
-  maxBytes:bounded(process.env.MAX_MEDIA_MB,40,4,100)*1024*1024,
-  maxSeconds:bounded(process.env.MAX_MEDIA_SECONDS,900,15,3600), jobs:bounded(process.env.MEDIA_CONCURRENCY,1,1,3) };
+  maxBytes:Math.min(1_950_000_000,bounded(process.env.MAX_MEDIA_MB,1860,4,1860)*1024*1024),
+  maxSeconds:bounded(process.env.MAX_MEDIA_SECONDS,7200,15,14400), jobs:bounded(process.env.MEDIA_CONCURRENCY,1,1,3) };

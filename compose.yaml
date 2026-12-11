@@ -11,8 +11,11 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
       GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
-      MAX_MEDIA_MB: ${MAX_MEDIA_MB:-40}
-      MAX_MEDIA_SECONDS: ${MAX_MEDIA_SECONDS:-900}
+      MAX_MEDIA_MB: ${MAX_MEDIA_MB:-1860}
+      MAX_MEDIA_SECONDS: ${MAX_MEDIA_SECONDS:-7200}
+      YT_DLP_COOKIES: ${YT_DLP_COOKIES:-}
+      YOUTUBE_PO_TOKEN: ${YOUTUBE_PO_TOKEN:-}
+      YT_DLP_PROXY: ${YT_DLP_PROXY:-}
       MEDIA_CONCURRENCY: ${MEDIA_CONCURRENCY:-1}
     volumes:
       - bot-state:/app/state

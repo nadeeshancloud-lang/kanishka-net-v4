@@ -1,11 +1,11 @@
 {
   "name": "kanishka-net-v4",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "private": true,
   "description": "Kanishka NET WhatsApp assistant",
   "main": "index.js",
   "engines": {
-    "node": ">=24"
+    "node": ">=20.19"
   },
   "scripts": {
     "start": "node index.js",

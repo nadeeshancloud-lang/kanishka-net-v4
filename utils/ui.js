@@ -1,33 +1,57 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
-const { ROOT } = require('../config');
+const cfg = require('../config');
 const cards = {menu:'banner',connected:'connected',downloads:'downloads',movies:'movies',studio:'studio',tools:'tools',groups:'groups',settings:'settings',games:'games'};
+const signature = '> *© ᴋᴀɴɪꜱʜᴋᴀ ɴᴇᴛ • ᴘʀᴏ*';
+const appLink = 'get app: https://www.clip7.online/app';
+const header = '乂  *ＫＡＮＩＳＨＫＡ  ＮＥＴ*  \`v5.1\`';
 function size(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return 'unknown';
   if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KiB';
-  return (bytes / 1048576).toFixed(1) + ' MiB';
+  const units=['KiB','MiB','GiB'];
+  let value=bytes/1024,index=0;
+  while(value>=1024 && index<units.length-1){value/=1024;index++;}
+  return value.toFixed(1)+' '+units[index];
 }
 function time(sec) {
   if (!Number.isFinite(sec) || sec < 0) return 'unknown';
-  const n = Math.floor(sec);
-  return n >= 3600 ? [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map((x,i)=>i?String(x).padStart(2,'0'):x).join(':') :
-    Math.floor(n/60) + ':' + String(n%60).padStart(2,'0');
+  const n=Math.floor(sec);
+  return n>=3600?[Math.floor(n/3600),Math.floor(n%3600/60),n%60].map((x,i)=>i?String(x).padStart(2,'0'):x).join(':'):
+    Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
-async function card(send,enabled,kind,caption) {
-  const file = path.join(ROOT,'assets',(cards[kind] || cards.menu) + '.jpg');
-  if (enabled && fs.existsSync(file)) {
-    try { return await send({image:{url:file},caption}); }
-    catch { /* Text still works if the WhatsApp media upload fails. */ }
+function footer(body,media=false) {
+  if(body.includes(signature))return body;
+  return body+'\n\n'+signature+(media?'':'\n'+appLink);
+}
+function panel(title,rows,tail='',media=false) {
+  const fields=rows.filter(Boolean).map(row=>Array.isArray(row)?'│ ◦ *'+row[0]+'* : '+row[1]:'│ '+row);
+  return footer(header+'\n\n╭──「 *'+title+'* 」\n'+fields.join('\n')+'\n╰────────────────────'+(tail?'\n\n'+tail:''),media);
+}
+function numbered(labels) { return labels.map((v,i)=>String(i+1).padStart(2,'0')+' ❯ '+v); }
+function connected(settings,count) {
+  return panel('SYSTEM ONLINE',[
+    ['Status','*Kanishka MD connected*'],['Owner',cfg.creator],['Mode',settings.mode],
+    ['Prefix','[ '+settings.prefix+' ]'],['Status view',settings.statusView?'ON':'OFF'],
+    ['Status react',settings.statusReact?'ON':'OFF'],['Commands',String(count)]
+  ],'Send '+settings.prefix+'menu to open the command menu.');
+}
+async function card(send,enabled,kind,caption,cover) {
+  const media=['downloads','movies'].includes(kind);
+  const body=footer(caption,media);
+  const file=path.join(cfg.ROOT,'assets',(cards[kind] || cards.menu)+'.jpg');
+  if(enabled && (cover || fs.existsSync(file))) {
+    try { return await send({image:cover || {url:file},caption:body}); } catch {}
   }
-  return send({text:caption});
+  return send({text:body});
 }
-class UserError extends Error {}
-async function json(url, options = {}) {
-  const response = await fetch(url, { ...options, signal:AbortSignal.timeout(14_000),
-    headers:{'User-Agent':'KanishkaNET/5.0 (WhatsApp assistant)',...options.headers} });
-  if (!response.ok) throw new UserError(response.status === 429 ? 'The provider is busy. Try again shortly.' : 'The provider could not complete this request (' + response.status + ').');
+class UserError extends Error {
+  constructor(message,code) { super(message);this.name='UserError';this.code=code; }
+}
+async function json(url,options={}) {
+  const response=await fetch(url,{...options,signal:AbortSignal.timeout(14_000),
+    headers:{'User-Agent':'KanishkaNET/5.1',...options.headers}});
+  if(!response.ok)throw new UserError(response.status===429?'The provider is busy. Try again shortly.':'The provider could not complete this request ('+response.status+').');
   return response.json();
 }
-module.exports = {cards,size,time,card,json,UserError};
+module.exports={cards,size,time,card,json,UserError,header,signature,footer,panel,numbered,connected};

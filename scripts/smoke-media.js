@@ -22,9 +22,21 @@ async function main() {
       const codecs=await run('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','csv=p=0',output],{cwd:jobDir});
       if(!codecs.split(/\s+/).includes(codec) || !(await fs.stat(output)).size)throw Error('Invalid '+ext+' output');
     }
+    const deliveries=[];
+    await require('../plugins/media').testMedia({
+      self:'test',sender:'test',prefix:'.',react:async()=>{},
+      selfSend:async payload=>{
+        const file=(payload.audio || payload.video || payload.document)?.url;
+        if(!file || !(await fs.stat(file)).size)throw Error('The upload payload has no disk file');
+        if(payload.document && (!payload.jpegThumbnail || payload.jpegThumbnail.length>=40000))throw Error('Document thumbnail unavailable');
+        if(payload.ptt && payload.waveform?.length!==64)throw Error('Voice waveform unavailable');
+        deliveries.push(payload);return {key:{id:'fixture-'+deliveries.length}};
+      },reply:async()=>{}
+    },'all');
+    if(deliveries.length!==4 || !deliveries.some(p=>p.document) || !deliveries.some(p=>p.ptt))throw Error('Delivery routing failed');
     const extractors=await run(exe,['--ignore-config','--js-runtimes','node','--list-extractors']);
     if(!/^youtube$/im.test(extractors))throw Error('YouTube extractor unavailable');
-    console.log('Media smoke passed · real yt-dlp HTTP transfer, FFmpeg MP3/MP4 and FFprobe codec checks');
+    console.log('Media smoke passed · yt-dlp transfer, H.264/AAC MP4, MP3, covered document and real Opus waveform');
   } finally {
     if(server?.listening) await new Promise(resolve=>server.close(resolve));
     await fs.rm(dir,{recursive:true,force:true});

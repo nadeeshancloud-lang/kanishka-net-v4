@@ -3,7 +3,7 @@ const os = require('node:os');
 const {performance} = require('node:perf_hooks');
 const cfg = require('../config');
 const {cmd,direct} = require('../utils/messages');
-const {size,time,UserError} = require('../utils/ui');
+const {size,time,UserError,panel,numbered,connected} = require('../utils/ui');
 const toggles = {statusview:'statusView',statusreact:'statusReact',reactions:'reactions',banners:'banners',chat:'autoAI',anticall:'antiCall',autoread:'autoRead'};
 const visible = (entry,c) => entry.access!=='owner' || c.isOwner;
 const display = (c,entry) => c.prefix+entry.names[0]+'  ·  '+entry.desc;
@@ -11,9 +11,9 @@ function sections(c) { return Object.keys(c.catalog.sections).filter(k=>c.catalo
 async function section(c,id) {
   const list = (c.catalog.groups.get(id)||[]).filter(e=>visible(e,c));
   if (!list.length) throw new UserError('This section is available to the owner.');
-  const lines = list.map(e=>display(c,e));
+  const lines=list.map(e=>c.prefix+e.names[0]+'  '+e.desc);
   if (id==='downloads') lines.push('','Public YouTube, TikTok, Instagram, Facebook, X, SoundCloud, Vimeo, Dailymotion, Bandcamp and Pinterest links. Formats depend on the source.');
-  await c.card(id,'*'+c.catalog.sections[id]+'*\n\n'+lines.join('\n'));
+  await c.card(id,panel(c.catalog.sections[id],lines.map(l=>'◦ '+l),'Type '+c.prefix+'menu to go back.'));
 }
 async function menu(c,text) {
   if (text) {
@@ -21,17 +21,21 @@ async function menu(c,text) {
     if (!sections(c).includes(id)) throw new UserError('Open '+c.prefix+'menu to see available sections.');
     return section(c,id);
   }
-  const groups = sections(c);
-  await c.choose('menu','*Kanishka NET*\nCommand menu\n\n'+groups.map((id,i)=>(i+1)+'. '+c.catalog.sections[id]).join('\n')+
-    '\n\nReply to this card with a number, or type '+c.prefix+'menu downloads.',groups.map(id=>next=>section(next,id)));
+  const groups=sections(c);
+  const names=[...c.catalog.groups.values()].flat().filter(e=>visible(e,c)).length;
+  const title=panel('MAIN MENU',[
+    ['User',String(c.msg.pushName || 'Kanishka').slice(0,60)],['Mode',c.settings.value.mode],
+    ['Commands',names+' commands · '+groups.length+' categories'],
+    ['Uptime',time(process.uptime())],['Prefix','[ '+c.prefix+' ]']
+  ],'*Reply with a number*\n'+numbered(groups.map(id=>c.catalog.sections[id])).join('\n'));
+  await c.choose('menu',title,groups.map(id=>next=>section(next,id)));
 }
 async function preferences(c,arg) {
   const [raw,...rest] = arg.trim().split(/\s+/), key=raw.toLowerCase(), value=rest.join(' ');
   if (!key) {
     const keys=Object.keys(toggles), s=c.settings.value;
     const items=keys.map((k,i)=>(i+1)+'. '+k+'  ·  '+(s[toggles[k]]?'on':'off'));
-    return c.choose('settings','*Owner settings*  ·  '+s.mode+'\n\n'+items.join('\n')+
-      '\n\nReply with a number to toggle. Use '+c.prefix+'settings prefix ! or '+c.prefix+'settings statusEmoji 🤍.',
+    return c.choose('settings',panel('OWNER SETTINGS',[['Mode',s.mode]],numbered(keys.map(k=>k+' · '+(s[toggles[k]]?'ON':'OFF'))).join('\n')+'\n\nReply with a number to toggle.'),
       keys.map(k=>next=>next.invoke('settings',k+' '+(next.settings.value[toggles[k]]?'off':'on'))));
   }
   let patch;
@@ -57,7 +61,7 @@ const system = [
     let text=sections(c).map(id=>'*'+c.catalog.sections[id]+'*\n'+c.catalog.groups.get(id).filter(e=>visible(e,c)).map(e=>e.names.map(n=>c.prefix+n).join(' / ')).join('\n')).join('\n\n');
     await c.reply(text);
   }),
-  cmd('alive','Show online status',c=>c.card('connected','*Kanishka MD is online*\n'+cfg.brand+' · uptime '+time(process.uptime()))),
+  cmd('alive','Show online status',c=>c.card('connected',connected(c.settings.value,c.catalog.names.size))),
   cmd('ping speed','Measure WhatsApp round-trip latency',ping),
   cmd('system runtime','Show process memory and uptime',c=>c.reply('Kanishka NET · '+os.platform()+'/'+os.arch()+'\nProcess RAM · '+size(process.memoryUsage().rss)+'\nCPU cores visible · '+os.availableParallelism()+'\nUptime · '+time(process.uptime()))),
   cmd('owner creator','Show the creator',c=>c.reply('Kanishka MD was created by '+cfg.creator+'.')),

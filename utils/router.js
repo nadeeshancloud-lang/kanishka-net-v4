@@ -1,7 +1,8 @@
 'use strict';
 const {Choices,TimedMap} = require('./replyEngine');
 const {jid,direct,parts,identity,admin,allowMode} = require('./messages');
-const {card,UserError} = require('./ui');
+const {card,UserError,footer,panel} = require('./ui');
+const {transport}=require('./transport');
 const sections = {menu:'Main',downloads:'Downloads',movies:'Movies & TV',studio:'AI studio',tools:'Tools & media lab',groups:'Group controls',games:'Games',settings:'Owner settings'};
 function registry(plugins) {
   const names = new Map(), groups = new Map();
@@ -9,10 +10,11 @@ function registry(plugins) {
     const group = entry.section || plugin.section;
     if (!sections[group] || typeof entry.run !== 'function') throw new Error('Invalid command definition');
     if (!groups.has(group)) groups.set(group,[]);
-    groups.get(group).push(entry);
+    const command={...entry,section:group};
+    groups.get(group).push(command);
     for (const name of entry.names) {
       if (names.has(name)) throw new Error('Duplicate command '+name);
-      names.set(name,entry);
+      names.set(name,command);
     }
   }
   return {names,groups,sections};
@@ -30,14 +32,11 @@ async function authorise(entry,ctx) {
     }
   }
 }
-function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders) {
+function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, sharedTransport) {
   const choices = new Choices(), shares = new TimedMap(100,5*60_000), seen = new TimedMap(2500,15*60_000), rates = new TimedMap(500,10_000);
-  const outbound = new TimedMap(600,10*60_000);
-  async function send(chat,payload,quote) {
-    const result = await sock.sendMessage(chat,payload,{...(quote?{quoted:quote}:{}),mediaUploadTimeoutMs:100_000});
-    if (result?.key?.id) outbound.set(result.key.id,true);
-    return result;
-  }
+  const wire=sharedTransport || transport(sock);
+  const outbound=wire.outgoing;
+  const send=(chat,payload,quote,options={})=>wire.send(chat,payload,{...(quote?{quoted:quote}:{}),...options});
   async function handle(msg) {
     const key = msg?.key;
     if (!key?.id || !sock.user || !msg.message || outbound.get(key.id)) return;
@@ -59,16 +58,18 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders) {
     const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,reminders,
       prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
       send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),
-      reply:body=>send(who.chat,{text:String(body).slice(0,16000)},msg)};
-    ctx.card = (kind,caption)=>card(ctx.send,settings.value.banners,kind,caption);
-    ctx.choose = async (kind,caption,actions) => {
-      const result = await ctx.card(kind,caption);
+      reply:body=>send(who.chat,{text:footer(String(body).slice(0,14500))},msg)};
+    ctx.react=async text=>{if(settings.value.reactions)await sock.sendMessage(ctx.chat,{react:{text,key}}).catch(()=>{});};
+    ctx.card = (kind,caption,cover)=>card(ctx.send,settings.value.banners,kind,caption,cover);
+    ctx.choose = async (kind,caption,actions,cover) => {
+      const result = await ctx.card(kind,caption,cover);
       choices.add(ctx.chat,ctx.sender,result?.key?.id,actions);
     };
     ctx.invoke = async (name,arg='') => {
       const entry = catalog.names.get(name);
       if (!entry) throw new UserError('Unknown command. Open '+s.prefix+'menu.');
       await authorise(entry,ctx);
+      await ctx.react(entry.section==='downloads' || ['song','cong','play','video','yt','yts','dl','dn'].includes(name)?'🔍':entry.section==='studio'?'🧠':name==='menu' || name==='help'?'📋':'⚙️');
       return entry.run(ctx,arg,name);
     };
     const body = raw.text;
@@ -88,7 +89,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders) {
       if (++r.count>8) return;
       rates.set(ctx.sender,r);
     }
-    const react = async text => { if (s.reactions) await sock.sendMessage(ctx.chat,{react:{text,key}}).catch(()=>{}); };
+    const react=ctx.react;
     try {
       if (await choices.run(ctx,body)) { await react(settings.value.reactionEmoji); return; }
       if (command) {
@@ -98,11 +99,12 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders) {
       else return;
       await react(settings.value.reactionEmoji);
     } catch (err) {
-      await ctx.reply(err instanceof UserError ? err.message : 'The request could not be completed. Try again shortly.');
+      await react('❌');
+      await ctx.reply(panel('REQUEST FAILED',[[err.code || 'Error',err instanceof UserError?err.message:'The request could not be completed. Try again shortly.']]));
       if (!(err instanceof UserError)) console.error('Command failed:',name || 'reply',err.name);
     }
   }
-  return {handle,send};
+  return {handle,send,wire};
 }
 function createInbox(handle,onError=()=>{}) {
   // Keep status receipts moving when a normal command is waiting on a media upload.

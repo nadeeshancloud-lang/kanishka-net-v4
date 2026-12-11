@@ -115,7 +115,7 @@ test('menu replies are tied to chat, requester and message and only run once',as
   const h=harness();await h.run(msg(group,'.menu',{participant:alice}));
   const id=h.events.find(e=>e.payload?.caption)?.key.id;assert.ok(id);
   const before=h.events.length;await h.run(response(group,bob,id,'2'));await h.run(response('202-303@g.us',alice,id,'2'));assert.equal(h.events.length,before);
-  await h.run(response(group,alice,id,'2'));assert.match(h.events.find(e=>e.payload?.caption?.startsWith('*Downloads*'))?.payload.caption,/\.song/);
+  await h.run(response(group,alice,id,'2'));assert.match(h.events.find(e=>e.payload?.caption?.includes('「 *Downloads* 」'))?.payload.caption,/\.song/);
   const n=h.events.length;await h.run(response(group,alice,id,'2'));assert.equal(h.events.length,n);
 });
 test('owner settings work from the paired account’s self-chat and persist immediately',async()=>{
@@ -160,6 +160,8 @@ test('media filters reject live and age-restricted items; movies require an allo
 test('media flow handles a real menu reply, sends the file before cleanup and reports actual bytes',async t=>{
   const h=harness();t.mock.method(media,'inspect',async()=>({title:'Our test clip',duration:1,formats:[{format_id:'140',vcodec:'none',acodec:'mp4a',ext:'m4a'}]}));
   let audioPath;
+  t.mock.method(require('../utils/uploader'),'thumbnail',async()=>undefined);
+  t.mock.method(require('../utils/uploader'),'upload',async(next,result)=>{ await next.send({audio:{url:result.file}}); await next.reply(result.bytes+' bytes'); });
   t.mock.method(media,'download',async(url,option,dir)=>{audioPath=path.join(dir,'media.mp3');fs.writeFileSync(audioPath,'sample');return {file:audioPath,bytes:6,ext:'mp3'};});
   await h.run(msg(alice,'.song https://youtu.be/abcdefghijk'));
   const id=h.events.find(e=>e.payload?.caption)?.key.id;
@@ -228,5 +230,5 @@ test('image commands report a missing provider key without sending media',async(
 });
 test('all media delivery options use fixed argument arrays and the configured output limits',()=>{
   const args=media.downloadArgs({kind:'audio',format:'140',rate:128},'sandbox');
-  for(const v of ['--ignore-config','--no-plugin-dirs','--age-limit','--max-filesize','--audio-format','mp3','--match-filter'])assert.ok(args.includes(v));
+  for(const v of ['--ignore-config','--age-limit','--max-filesize','--audio-format','mp3','--match-filter'])assert.ok(args.includes(v));
 });

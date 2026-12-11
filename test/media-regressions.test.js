@@ -1,0 +1,70 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {transport}=require('../utils/transport');
+const {Choices}=require('../utils/replyEngine');
+const {failure}=require('../utils/jobs');
+const yt=require('../utils/ytdlp');
+const ui=require('../utils/ui');
+const uploader=require('../utils/uploader');
+test('temporary upload failure retries the same WhatsApp message ID',async()=>{
+  const seen=[],delays=[];
+  const sock={async sendMessage(chat,content,options){
+    seen.push(options.messageId);
+    if(seen.length===1)throw Object.assign(Error('retry'),{statusCode:503});
+    return {key:{id:options.messageId},message:{conversation:'sent'}};
+  }};
+  const wire=transport(sock,undefined,async n=>delays.push(n));
+  const message=await wire.send('self',{text:'test'});
+  assert.equal(seen.length,2);assert.equal(seen[0],seen[1]);assert.deepEqual(delays,[2000]);
+  assert.deepEqual(wire.cache.get(message.key.id),{conversation:'sent'});
+});
+test('outgoing message ID is registered before the own-event callback runs',async()=>{
+  let wire;
+  const sock={async sendMessage(chat,content,options){
+    assert.ok(wire.outgoing.get(options.messageId));
+    return {key:{id:options.messageId},message:{conversation:'test'}};
+  }};
+  wire=transport(sock);await wire.send('self',{text:'test'});
+});
+test('failed choice can be retried and concurrent duplicate choices are held',async()=>{
+  const choices=new Choices();let tries=0;
+  choices.add('chat','sender','card',[async()=>{if(++tries===1)throw Error('offline');}]);
+  const ctx={chat:'chat',sender:'sender',quoteId:'card',reply:async()=>{},react:async()=>{}};
+  await assert.rejects(choices.run(ctx,'01'));assert.equal(await choices.run(ctx,'01'),true);assert.equal(tries,2);
+  assert.equal(await choices.run(ctx,'01'),false);
+});
+test('download failures retain the verification cause without leaking raw credentials',()=>{
+  const err=failure('Sign in to confirm you’re not a bot. https://secret.invalid/?token=secret');
+  assert.equal(err.code,'YOUTUBE_AUTH');assert.match(err.message,/cookies\.txt/);assert.doesNotMatch(err.message,/secret/);
+});
+test('cookie path is supplied as an argument and never read as a command',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'knet-cookie-'));
+  const file=path.join(dir,'a file.txt'),previous=process.env.YT_DLP_COOKIES;
+  t.after(async()=>{if(previous===undefined)delete process.env.YT_DLP_COOKIES;else process.env.YT_DLP_COOKIES=previous;await fs.rm(dir,{recursive:true,force:true});});
+  await fs.writeFile(file,'# Netscape HTTP Cookie File\n');
+  process.env.YT_DLP_COOKIES=file;const args=yt.baseArgs();
+  assert.equal(args[args.indexOf('--cookies')+1],file);
+  await fs.writeFile(file,'broken');assert.throws(()=>yt.baseArgs(),/Netscape/);
+});
+test('song card offers audio, Opus voice and MP3 document with size qualification',()=>{
+  const info={title:'A test',duration:60,formats:[{format_id:'140',acodec:'mp4a',vcodec:'none',ext:'m4a'}]};
+  const opts=yt.choices(info);
+  assert.deepEqual(opts.slice(0,3).map(o=>o.delivery),['audio','ptt','document']);
+  const card=yt.details(info,opts);assert.match(card,/about/);assert.match(card,/MEDIA INFO/);
+  assert.match(card,/©/);assert.doesNotMatch(card,/get app:/);
+});
+test('large video becomes a document and PTT carries its real waveform',()=>{
+  const result={file:'/tmp/clip.mp4',ext:'mp4',bytes:65*1024*1024,meta:{duration:60}};
+  const doc=uploader.payload({title:'A / test'},{kind:'video',label:'720p'},result,Buffer.from('thumb'));
+  assert.ok(doc.document);assert.ok(doc.jpegThumbnail);assert.match(doc.fileName,/KanishkaNet\.mp4$/);
+  assert.doesNotMatch(doc.fileName,/[\\/:*?"<>|]/);assert.doesNotMatch(doc.caption,/get app:/);
+  const voice=uploader.payload({title:'Voice'},{kind:'audio',delivery:'ptt'}, {...result,waveform:new Uint8Array(64)},Buffer.alloc(10));
+  assert.equal(voice.ptt,true);assert.equal(voice.waveform.length,64);
+});
+test('system cards have the app footer and media captions have the clean footer',()=>{
+  assert.match(ui.connected({prefix:'.',mode:'private'},10),/Kanishka MD connected/);
+  assert.match(ui.connected({prefix:'.',mode:'private'},10),/get app:/);
+  assert.equal(ui.footer(ui.footer('test')).match(/©/g).length,1);
+});

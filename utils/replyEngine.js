@@ -27,8 +27,13 @@ class Choices {
     if (!actions) return false;
     const action = actions[Number(value)-1];
     if (!action) { await ctx.reply('Choose a number from 1 to ' + actions.length + '.'); return true; }
-    this.items.take(key);
-    await action(ctx);
+    if (actions.busy) { await ctx.reply('That selection is already running.'); return true; }
+    actions.busy=true;
+    try {
+      if(ctx.react)await ctx.react('🔍');
+      await action(ctx);
+      this.items.take(key);
+    } finally { actions.busy=false; }
     return true;
   }
 }
