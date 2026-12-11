@@ -1,7 +1,7 @@
 'use strict';
 const cfg=require('../config');
 const {cmd}=require('../utils/messages');
-const {job,run}=require('../utils/jobs');
+const {job,lookup,run}=require('../utils/jobs');
 const {TimedMap}=require('../utils/replyEngine');
 const media=require('../utils/ytdlp');
 const uploader=require('../utils/uploader');
@@ -11,6 +11,7 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const families={tt:'tiktok',tiktok:'tiktok',fb:'facebook',facebook:'facebook',in:'instagram',ig:'instagram',insta:'instagram',twitter:'twitter',x:'twitter',soundcloud:'soundcloud',pin:'pinterest',pinterest:'pinterest',threads:'threads'};
 const previews=new TimedMap(60,3*60_000);
+const inspections=new Map();
 function shortInfo(info) {
   return {title:info.title,uploader:info.uploader || info.channel,duration:info.duration,webpage_url:info.webpage_url,
     thumbnail:info.thumbnail || info.thumbnails?.at(-1)?.url,view_count:info.view_count,description:String(info.description || '').slice(0,500),verification:info.verification};
@@ -21,14 +22,23 @@ function detailCard(info) {
     ['Views',Number.isFinite(info.view_count)?info.view_count.toLocaleString('en-US'):'Unknown']
   ],[info.description,info.webpage_url].filter(Boolean).join('\n\n'),true);
 }
-async function preview(c,url,kind) {
-  let data=previews.get(url);
-  if(!data) data=await job(c,async dir=>{
+async function inspectForPreview(c,url) {
+  const cached=previews.get(url);
+  if(cached)return cached;
+  const pending=inspections.get(url);
+  if(pending)return pending;
+  const inspection=lookup(c,async dir=>{
     const raw=await media.inspect(url,dir);
     const entry={info:shortInfo(raw),formats:media.choices(raw),cover:await uploader.thumbnail(raw)};
     if(!raw.verification)previews.set(url,entry);
     return entry;
   });
+  inspections.set(url,inspection);
+  try{return await inspection;}
+  finally{inspections.delete(url);}
+}
+async function preview(c,url,kind) {
+  const data=await inspectForPreview(c,url);
   const {info,cover}=data;
   const formats=data.formats.filter(x=>!kind || x.kind===kind);
   if(!formats.length)throw new UserError('No available format fits the '+size(cfg.maxBytes)+' upload limit.');
@@ -43,7 +53,7 @@ async function preview(c,url,kind) {
         await uploader.upload(next,result,option,info,dir,cover);
       });
     } catch(error) {
-      if(error.code==='FORMAT_CHANGED')previews.take(url);
+      if(['FORMAT_CHANGED','SOURCE_403','SOURCE_UNAVAILABLE'].includes(error.code))previews.take(url);
       throw error;
     }
   });
@@ -69,7 +79,7 @@ async function source(c,arg,name) {
     return preview(c,await media.resolvePost(url),kind);
   }
   if(family)throw new UserError('Paste the public '+family+' post link after '+c.prefix+name+'.');
-  const rows=await job(c,dir=>media.search(arg,dir));
+  const rows=await lookup(c,dir=>media.search(arg,dir));
   if(!rows.length)throw new UserError('No matching public media found.');
   await c.choose('downloads',ui.panel('SEARCH RESULTS',ui.numbered(rows.map(r=>r.title+' · '+ui.time(r.duration))),
     ui.choiceHint(rows.length),true),rows.map(r=>next=>preview(next,r.url,kind)));

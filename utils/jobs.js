@@ -17,6 +17,7 @@ class JobQueue {
   }
 }
 const queue=new JobQueue(cfg.jobs);
+const lookupQueue=new JobQueue(2);
 function failure(stderr) {
   if(/confirm.*not a bot|sign in to confirm|\[youtube[^\]]*\].*(login_required|cookies.*needed)/i.test(stderr))
     return new UserError('YouTube requires verification for this host. Add your own Netscape cookies file at data/cookies.txt on the host, then retry. Use .checkmedia for the host diagnosis.','YOUTUBE_AUTH');
@@ -69,11 +70,13 @@ async function diskCheck(dir,expected=0) {
   const needed=Math.max(128*1024*1024,expected*2.6+128*1024*1024);
   if(stats.bavail*stats.bsize<needed)throw new UserError('The host needs more temporary disk space for this format.','DISK_FULL');
 }
-function job(ctx,fn) {
-  return queue.use(ctx.self+'/'+ctx.sender,async()=>{
+function runJob(workQueue,ctx,fn) {
+  return workQueue.use(ctx.self+'/'+ctx.sender,async()=>{
     const dir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'kanishka-'));
     try{await diskCheck(dir);return await fn(dir);}
     finally{await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:300});}
   });
 }
-module.exports={JobQueue,queue,run,job,diskCheck,failure};
+const job=(ctx,fn)=>runJob(queue,ctx,fn);
+const lookup=(ctx,fn)=>runJob(lookupQueue,ctx,fn);
+module.exports={JobQueue,queue,run,job,lookup,diskCheck,failure};

@@ -118,10 +118,12 @@ function choices(info) {
   const videoCompatible=f=>f.ext==='mp4' && /^(avc1|h264)/i.test(f.vcodec);
   const hasAudio=f=>Boolean(f.acodec && f.acodec!=='none');
   const directMP4=f=>videoCompatible(f) && /^(mp4a|aac)/i.test(f.acodec) && /^https?$/.test(f.protocol || 'https');
-  const videos=formats.filter(f=>f.vcodec && f.vcodec!=='none' && f.height>0);
+  const videoStreams=formats.filter(f=>f.vcodec && f.vcodec!=='none');
+  const videos=videoStreams.filter(f=>f.height>0);
   const track=formats.filter(f=>f.vcodec==='none' && hasAudio(f)).sort((a,b)=>(a.ext==='m4a'?0:1)-(b.ext==='m4a'?0:1) || (b.abr || 0)-(a.abr || 0))[0];
+  const sourceSize=f=>bytes(f,info.duration)+(!hasAudio(f)&&track?bytes(track,info.duration):0);
   for(const max of [360,480,720,1080]) {
-    const video=videos.filter(f=>resolution(f)<=max).sort((a,b)=>resolution(b)-resolution(a) ||
+    const video=videos.filter(f=>resolution(f)<=max && sourceSize(f)<=cfg.maxBytes).sort((a,b)=>resolution(b)-resolution(a) ||
       Number(directMP4(b))-Number(directMP4(a)) || Number(videoCompatible(b))-Number(videoCompatible(a)) ||
       Number(hasAudio(b))-Number(hasAudio(a)) || (b.tbr || 0)-(a.tbr || 0))[0];
     if(!video && !info.verification)continue;
@@ -132,6 +134,14 @@ function choices(info) {
     const format=video?video.format_id+(separate?'+'+track.format_id:''):'bestvideo[height<='+max+']+bestaudio/best[height<='+max+']';
     items.push({kind:'video',height,format,label:'MP4 '+height+'p',estimate:vb && (!separate || ab)?vb+ab:0,
       sizeExact:Boolean(video?.filesize && (!separate || track?.filesize))});
+  }
+  if(!items.some(o=>o.kind==='video')){
+    const video=videoStreams.find(f=>!(f.height>0) && sourceSize(f)<=cfg.maxBytes);
+    if(video){
+      const separate=!hasAudio(video) && track;
+      items.push({kind:'video',format:video.format_id+(separate?'+'+track.format_id:''),label:'Source MP4',
+        estimate:sourceSize(video),sizeExact:Boolean(video.filesize&&(!separate||track.filesize))});
+    }
   }
   return items.filter(o=>!(o.estimate>cfg.maxBytes));
 }

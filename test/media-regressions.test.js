@@ -105,3 +105,21 @@ test('system cards have the app footer and media captions have the clean footer'
   assert.match(ui.connected({prefix:'.',mode:'private'},10),/get app:/);
   assert.equal(ui.footer(ui.footer('test')).match(/©/g).length,1);
 });
+
+test('a public video without reported dimensions can still offer a source MP4',()=>{
+  const info={formats:[{format_id:'source',ext:'mp4',vcodec:'h264',acodec:'aac',filesize:10000}]};
+  const choice=yt.choices(info).find(option=>option.kind==='video');
+  assert.equal(choice.format,'source');
+  assert.equal(choice.label,'Source MP4');
+  assert.equal(choice.height,undefined);
+  assert.equal(choice.estimate,10000);
+});
+
+test('format selection keeps a smaller stream when a larger one at the same resolution cannot fit',()=>{
+  const {maxBytes}=require('../config');
+  const info={formats:[
+    {format_id:'large',ext:'mp4',width:1280,height:720,vcodec:'h264',acodec:'aac',tbr:2000,filesize:maxBytes+1},
+    {format_id:'small',ext:'mp4',width:1280,height:720,vcodec:'h264',acodec:'aac',tbr:1000,filesize:10000}
+  ]};
+  assert.equal(yt.choices(info).find(option=>option.kind==='video').format,'small');
+});
