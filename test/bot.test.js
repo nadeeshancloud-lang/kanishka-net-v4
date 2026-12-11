@@ -61,7 +61,12 @@ test('registry exposes unique runnable names and eight populated sections',()=>{
   for(const n of ['menu','song','video','vv','share','movie','ai','settings','qr','autostatus']) assert.ok(catalog.names.has(n));
 });
 test('all category banners are genuine JPEG files',()=>{
-  for(const name of Object.values(cards)) { const f=fs.readFileSync(path.join(__dirname,'..','assets',name+'.jpg'));assert.equal(f.readUInt16BE(),0xffd8);assert.ok(f.length<160000); }
+  for(const name of Object.values(cards)) {
+    const f=fs.readFileSync(path.join(__dirname,'..','assets',name+'.jpg'));
+    assert.equal(f.readUInt16BE(),0xffd8);
+    // Keep the owner's supplied main artwork; generated category cards stay compact.
+    assert.ok(f.length<(name==='banner'?2*1024*1024:160000));
+  }
 });
 test('old settings migrate and owner changes persist to the session',t=>{
   const s=settingsFrom({autoStatusView:false,autoDoneReact:false,statusEmojis:['🔥'],mode:'public'});
