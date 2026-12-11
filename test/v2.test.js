@@ -140,3 +140,10 @@ test('TikTok backup validates CDN locations and never invents video resolution o
   assert.ok(choices.some(c=>c.format==='tikwm-hd'));assert.ok(choices.every(c=>!c.sizeExact));
   assert.ok(choices.filter(c=>c.kind==='video').every(c=>c.height===undefined));
 });
+
+test('creator identity does not hijack unrelated questions about other inventors',()=>{
+  const {identityAnswer}=require('../plugins/tools_ai');
+  assert.equal(identityAnswer('Who created Python?'),undefined);
+  assert.equal(identityAnswer('Who made the first airplane?'),undefined);
+  assert.match(identityAnswer('Who made you?'),/AmilaKanishka/);
+});

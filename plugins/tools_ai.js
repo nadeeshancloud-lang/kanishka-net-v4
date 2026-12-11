@@ -5,7 +5,7 @@ const {creator,persona}=require('../config');
 const media=require('../utils/attachments');
 function identityAnswer(text) {
   const who=/(who|whose|kauda|kawda|kawudha|kawda|kavuda|කවුද|කව්ද|කවුරු|කවු[රුද]|මොකක්ද|mokakda)/iu;
-  if (who.test(text) && /(creat|ma[dk]e|maker|built|develop|owner|had[au]|hedu|හැදු|හදපු|හදලා|නිර්මා|අයිති)/iu.test(text))
+  if (/(?:\b(?:you|your|bot|kanishka|oya|oyawa|oyage|obawa|ube)\b|ඔයා|ඔබ|උඹ|නුඹ)/iu.test(text) && who.test(text) && /(creat|ma[dk]e|maker|built|develop|owner|had[au]|hedu|හැදු|හදපු|හදලා|නිර්මා|අයිති)/iu.test(text))
     return /[අ-෴]|kauda|kawda|hadapu/i.test(text)?'මම '+persona+'. මාව නිර්මාණය කළේ '+creator+'.':'I’m '+persona+'. My creator is '+creator+'.';
   if (/^(who are you|what(?:’s|'s| is) your name|oya kauda|oyage nama mokakda|ඔයා කවුද|ඔයාගේ නම මොකක්ද)[?!. ]*$/iu.test(text)) return 'මම '+persona+', Kanishka NET WhatsApp assistant.';
 }
