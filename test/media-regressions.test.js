@@ -78,7 +78,8 @@ test('short social share links stay within their platform and use canonical reel
   request.mock.mockImplementation(async()=>new Response(null,{status:302,headers:{location:'https://other.test/reel/123'}}));
   await assert.rejects(yt.resolvePost('fb.watch/test/'),/public HTTPS link/);
   assert.equal(yt.sourceLink('instagram.com/reel/VideoId/?igsh=test','instagram'),'https://www.instagram.com/reel/VideoId/');
-  assert.match(yt.baseArgs().at(-1),/vm\\\.tiktok/);
+  const args=yt.baseArgs('https://vm.tiktok.com/test/');
+  assert.match(args[args.indexOf('--use-extractors')+1],/vm\\\.tiktok/);
 });
 test('vertical and silent videos remain selectable and compatible downloads take priority',()=>{
   const formats=[
