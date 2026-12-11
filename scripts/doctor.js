@@ -11,7 +11,10 @@ async function main() {
   const {catalog}=require('../index');
   for(const file of Object.values(require('../utils/ui').cards)){
     const where=path.join(__dirname,'..','assets',file+'.jpg');
-    if(!fs.existsSync(where) || (await sharp(where).metadata()).width!==960) throw Error('Invalid banner: '+file);
+    if(!fs.existsSync(where)) throw Error('Missing banner: '+file);
+    const image=await sharp(where).metadata();
+    if(image.format!=='jpeg' || !(image.width>=320 && image.width<=4096) ||
+      !(image.height>=120 && image.height<=4096)) throw Error('Invalid banner: '+file);
   }
   const tools=[[process.env.YT_DLP_BIN || 'yt-dlp','--version'],['ffmpeg','-version'],['ffprobe','-version'],['espeak-ng','--version'],['zbarimg','--version']];
   for(const [exe,flag] of tools) {
