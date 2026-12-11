@@ -1,0 +1,21 @@
+{
+  "name": "kanishka-net-v4",
+  "version": "4.5.0",
+  "description": "KANISHKA NET v4.5 — Flagship Multi-Session WhatsApp Automation Core",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "pm2": "pm2 start ecosystem.config.js && pm2 save"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.16",
+    "axios": "^1.7.9",
+    "cheerio": "^1.0.0",
+    "dotenv": "^16.4.7",
+    "fs-extra": "^11.2.0",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4",
+    "yt-search": "^2.12.1"
+  }
+}

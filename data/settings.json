@@ -1,0 +1,19 @@
+{
+  "mode": "public",
+  "autoStatusView": true,
+  "autoStatusReact": true,
+  "statusEmojis": [
+    "💚",
+    "🔥",
+    "⚡",
+    "❤️",
+    "👑",
+    "✨"
+  ],
+  "antiDelete": true,
+  "antiCall": false,
+  "autoVV": false,
+  "autoDoneReact": true,
+  "defaultChannelJid": "",
+  "antiLinkGroups": []
+}
