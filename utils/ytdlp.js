@@ -50,15 +50,17 @@ async function resolvePost(raw) {
   }
   throw new UserError('This share link could not be opened. Paste the original public '+family+' video or Reel URL.','SHARE_LINK');
 }
-function cookiesPath() {
-  const candidates=[process.env.YT_DLP_COOKIES,path.join(cfg.STATE,'data','cookies.txt'),path.join(cfg.ROOT,'data','cookies.txt')].filter(Boolean);
+function cookiesPath(family='youtube') {
+  const candidates=(family==='youtube'?[process.env.YT_DLP_COOKIES,path.join(cfg.STATE,'data','cookies.txt'),path.join(cfg.ROOT,'data','cookies.txt')]:[process.env[family.toUpperCase()+'_COOKIES'],path.join(cfg.STATE,'data',family+'-cookies.txt')]).filter(Boolean);
   return candidates.find(file=>{try{return fs.statSync(file).isFile();}catch{return false;}});
 }
 function baseArgs(url) {
   const args=['--ignore-config','--no-cache-dir','--no-playlist','--no-warnings','--socket-timeout','20','--retries','2',
     '--fragment-retries','2','--age-limit','13','--js-runtimes','node','--use-extractors',engines];
   const youtube=!url || new URL(url).hostname==='www.youtube.com';
-  const cookies=youtube && cookiesPath();
+  const host=url?new URL(url).hostname:'www.youtube.com';
+  const family=Object.keys(sources).find(key=>sources[key].some(domain=>host===domain||host.endsWith('.'+domain)))||'youtube';
+  const cookies=cookiesPath(family);
   if(cookies) {
     const fd=fs.openSync(cookies,'r'),head=Buffer.alloc(128);
     try{fs.readSync(fd,head,0,128,0);}finally{fs.closeSync(fd);}
@@ -82,6 +84,9 @@ async function inspect(url,dir) {
     if(!info.formats?.length)throw new UserError('The source has no available media formats.');
     return {...info,webpage_url:source};
   }catch(error){
+    if(new URL(source).hostname.endsWith('tiktok.com')&&['TIKTOK_RESPONSE','SOURCE_403','MEDIA_PROCESS'].includes(error.code)){
+      try{return await require('./social').inspectTikTok(source);}catch{}
+    }
     if(!['YOUTUBE_AUTH','SOURCE_403'].includes(error.code) || !source.includes('youtube.com/'))throw error;
     // Official oEmbed can still return the title and cover when the host needs download verification.
     let info;try{info=await json('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(source));}catch{throw error;}
@@ -99,6 +104,7 @@ function bytes(format,duration) {
   return Number(format?.filesize || format?.filesize_approx) || Number(format?.tbr)*1000*Number(duration || 0)/8 || 0;
 }
 function choices(info) {
+  if(info.provider==='tikwm')return require('./social').choices(info);
   const formats=(info.formats || []).filter(f=>!f.has_drm && f.format_id && /^[\w.-]+$/.test(f.format_id));
   const audio=formats.filter(f=>f.acodec && f.acodec!=='none').sort((a,b)=>(a.vcodec==='none'?0:1)-(b.vcodec==='none'?0:1) || (b.abr || b.tbr || 0)-(a.abr || a.tbr || 0))[0];
   const items=[];
@@ -144,6 +150,7 @@ function downloadArgs(choice,dir,url) {
   return args;
 }
 async function download(url,choice,dir) {
+  if(choice.format?.startsWith('tikwm-'))return require('./social').download(sourceLink(url,'tiktok'),choice,dir);
   await diskCheck(dir,Math.max(choice.estimate || 0,choice.sourceBytes || 0));
   const source=sourceLink(url);
   await run(exe,[...downloadArgs(choice,dir,source),'--',source],{cwd:dir,timeout:30*60_000,output:512*1024});

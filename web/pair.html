@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Kanishka Net-MD · Connect</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0d141b;color:#edf3f7}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+main{width:min(100%,440px);padding:32px;border:1px solid #293b49;border-radius:22px;background:#121e28}
+small{color:#7de6c4;letter-spacing:.18em}h1{font-size:30px;margin:12px 0}p,label{color:#b7c7d2;line-height:1.6}
+label{display:block;margin:16px 0}input,select,button{font:inherit}select,input[type=tel]{width:100%;background:#0d141b;color:inherit;border:1px solid #3b5263;border-radius:10px;padding:12px}
+button{width:100%;border:0;border-radius:10px;padding:13px;background:#80e7c4;color:#10251d;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}#qr{display:block;width:280px;max-width:100%;margin:24px auto;background:white;border-radius:12px}
+#qr[hidden]{display:none}output{display:block;text-align:center;font-size:30px;letter-spacing:.13em;margin:20px 0}
+footer{margin-top:24px;font-size:13px;color:#93a5b2}a{color:#80e7c4}
+</style></head>
+<body><main>
+<small>KANISHKA NET-MD · V2</small><h1>Connect your WhatsApp</h1>
+<p>Link your own account. The bot can receive messages and send replies while this device stays linked.</p>
+<form id="form">
+<label>Connection method<select id="method"><option value="qr">Scan a QR code</option><option value="pair">Use a pairing code</option></select></label>
+<label id="phoneLabel" hidden>WhatsApp number<input id="phone" type="tel" autocomplete="tel" placeholder="947XXXXXXXX"></label>
+<label><input id="consent" type="checkbox" required> I own this account and agree to link Kanishka Net-MD.</label>
+<button id="connect">Generate QR</button>
+</form>
+<p id="status" role="status">Open WhatsApp → Linked devices → Link a device.</p>
+<img id="qr" hidden alt="WhatsApp linking QR code"><output id="code"></output>
+<footer>You can unlink this device anytime in WhatsApp.<br><a href="https://www.clip7.online/app">Get the app</a></footer>
+<script src="/pair.js" defer></script></main></body></html>

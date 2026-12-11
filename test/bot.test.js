@@ -11,7 +11,6 @@ const {Choices,TimedMap}=require('../utils/replyEngine');
 const {jid,parts,ordinary,admin,allowMode}=require('../utils/messages');
 const {JobQueue}=require('../utils/jobs');
 const media=require('../utils/ytdlp');
-const {rated}=require('../plugins/media');
 const {identityAnswer}=require('../plugins/tools_ai');
 const {calc}=require('../plugins/utilities');
 const {UserError,cards}=require('../utils/ui');
@@ -58,7 +57,7 @@ function scratch(t) {const d=fs.mkdtempSync(path.join(os.tmpdir(),'knet-test-'))
 test('registry exposes unique runnable names and eight populated sections',()=>{
   assert.equal(catalog.groups.size,8);
   for(const rows of catalog.groups.values()) for(const r of rows) for(const n of r.names) assert.equal(catalog.names.get(n),r);
-  for(const n of ['menu','song','video','vv','share','movie','ai','settings','qr','autostatus']) assert.ok(catalog.names.has(n));
+  for(const n of ['menu','song','video','vv','share','wiki','ai','settings','qr','autostatus']) assert.ok(catalog.names.has(n));
 });
 test('all category banners are genuine JPEG files',()=>{
   for(const name of Object.values(cards)) {
@@ -121,12 +120,12 @@ test('bot admin rights are checked separately',async()=>{
 test('the main menu accepts multiple numbers and stays reusable for its original requester',async()=>{
   const h=harness();await h.run(msg(group,'.menu',{participant:alice}));
   const main=h.events.find(e=>e.payload?.caption);const id=main?.key.id;assert.ok(id);
-  assert.match(main.payload.caption,/MAIN MENU/);assert.match(main.payload.caption,/`1, 2`/);
+  assert.match(main.payload.caption.normalize('NFKC'),/MAIN MENU/);assert.match(main.payload.caption,/`1, 2`/);
   const before=h.events.length;await h.run(response(group,bob,id,'2'));await h.run(response('202-303@g.us',alice,id,'2'));assert.equal(h.events.length,before);
   await h.run(response(group,alice,id,'02, 03, 02'));
-  const downloads=()=>h.events.filter(e=>e.payload?.caption?.includes('「 *Downloads* 」'));
+  const downloads=()=>h.events.filter(e=>e.payload?.caption?.normalize('NFKC').includes('「 *Downloads* 」'));
   assert.equal(downloads().length,1);assert.match(downloads()[0].payload.caption,/\.song/);
-  assert.ok(h.events.some(e=>e.payload?.caption?.includes('「 *Movies & TV* 」')));
+  assert.ok(h.events.some(e=>e.payload?.caption?.normalize('NFKC').includes('「 *Education & Search* 」')));
   await h.run(response(group,alice,id,'2'));assert.equal(downloads().length,2);
 });
 test('owner settings work from the paired account’s self-chat and persist immediately',async()=>{
@@ -168,9 +167,9 @@ test('MP3 sizes reflect target bitrate and MP4 includes separate audio bytes',()
   assert.match(media.details(meta,opts),/about/);assert.equal(media.choices({...meta,formats:meta.formats.map(f=>({...f,has_drm:true}))}).length,0);
   meta.formats[1].filesize=maxBytes+1;assert.equal(media.choices(meta).some(o=>o.kind==='video'),false);
 });
-test('media filters reject live and age-restricted items; movies require an allowed rating',()=>{
+test('media filters reject live and age-restricted items',()=>{
   assert.equal(media.eligible({age_limit:18}),false);assert.equal(media.eligible({is_live:true}),false);
-  assert.equal(rated({contentAdvisoryRating:'R'}),false);assert.equal(rated({}),false);assert.ok(rated({contentAdvisoryRating:'PG'}));
+  assert.equal(catalog.names.has('movie'),false);assert.equal(catalog.names.has('series'),false);
 });
 test('media flow handles a real menu reply, sends the file before cleanup and reports actual bytes',async t=>{
   const h=harness();const inspect=t.mock.method(media,'inspect',async()=>({title:'Our test clip',duration:1,formats:[{format_id:'140',vcodec:'none',acodec:'mp4a',ext:'m4a'}]}));
@@ -205,7 +204,7 @@ test('queue bounds simultaneous jobs and releases the slot after errors',async()
   done();await a;assert.equal(await b,42);await assert.rejects(queue.use('d',async()=>{throw Error('x');}));assert.equal(queue.active,0);
 });
 test('creator identity works offline in English, Sinhala and Singlish',()=>{
-  for(const phrase of ['Who made you?','Who is your creator?','oyawa hadapu kenā kauda?','ඔයාව හැදුවේ කවුද?']) assert.match(identityAnswer(phrase),/MR\. AMILA KANIHAKA/);
+  for(const phrase of ['Who made you?','Who is your creator?','oyawa hadapu kenā kauda?','ඔයාව හැදුවේ කවුද?']) assert.match(identityAnswer(phrase),/AmilaKanishka/);
 });
 test('local calculator handles precedence and invalid input',()=>{
   assert.equal(calc('(12-2)*3/2'),15);assert.equal(calc('2+3*4'),14);assert.throws(()=>calc('1/0'));assert.throws(()=>calc('2++'));assert.throws(()=>calc('Math.random()'));
@@ -218,7 +217,7 @@ test('ping times a server response and handles a timed-out query',async()=>{
   const h=harness();let request;
   h.sock.query=async(node,timeout)=>{request={node,timeout};return {tag:'iq'};};
   await h.run(msg(alice,'.ping'));assert.equal(request.node.content[0].tag,'ping');assert.equal(request.timeout,8000);
-  assert.ok(h.events.some(e=>e.payload?.text?.includes('round trip')));
+  assert.ok(h.events.some(e=>e.payload?.text?.includes(' ms')));
   h.sock.query=async()=>{throw Error('timeout');};await h.run(msg(alice,'.ping'));assert.ok(h.events.some(e=>e.payload?.text?.includes('did not answer')));
 });
 test('status ingress proceeds while ordinary commands wait',async()=>{

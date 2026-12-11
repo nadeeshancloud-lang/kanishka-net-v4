@@ -46,11 +46,11 @@ function greetOnce(directory,settings) {
   let pending;
   return async (account,identityBytes,send)=>{
     const id=crypto.createHash('sha256').update(account).update(Buffer.from(identityBytes || [])).digest('hex');
-    if (cfg.readJson(file,{}).id===id && cfg.readJson(file,{}).revision===2) return;
+    if (cfg.readJson(file,{}).id===id && cfg.readJson(file,{}).revision===3) return;
     if (pending) return pending;
     pending=(async()=>{
-      await card(send,true,'connected',connected(settings.value,catalog.names.size));
-      cfg.writeJson(file,{id,revision:2});
+      await card(send,true,'connected',connected(settings.value,catalog.names.size,account));
+      cfg.writeJson(file,{id,revision:3});
     })();
     try { await pending; } finally { pending=undefined; }
   };
@@ -69,17 +69,17 @@ async function makeSocket(wa,state,logger,cache) {
     syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,
     connectTimeoutMs:30_000,defaultQueryTimeoutMs:60_000,getMessage:async key=>cache?.get(key.id)});
 }
-async function startSession(wa,label,base,opt,logger) {
+async function startSession(wa,label,base,opt,logger,hooks={}) {
   const directory=path.join(base,label);
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const unlock=await lockDirectory(directory), settings=cfg.settingsStore(directory), greet=greetOnce(directory,settings);
   const reminders=require('./utils/reminders').reminders(directory);
   const cache=new (require('./utils/replyEngine').TimedMap)(500,20*60_000);
   const welcomeId=messageId();
-  let stopped=false, timer, attempt=0, current, stopJoin, reminderTimer, testTimer, testStarted=false;
+  let stopped=false, timer, attempt=0, current, stopJoin, reminderTimer, testTimer, testStarted=false, presenceTimer;
   const stop=()=>{
     if(stopped) return;
-    stopped=true; clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);clearTimeout(testTimer);
+    stopped=true; clearInterval(presenceTimer);hooks.onState?.({status:'closed'});clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);clearTimeout(testTimer);
     if(current) current.end(undefined);
     unlock();
   };
@@ -114,14 +114,22 @@ async function startSession(wa,label,base,opt,logger) {
     sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr,receivedPendingNotifications})=>{
       if(receivedPendingNotifications && sock.user){clearTimeout(stopJoin);stopJoin=setTimeout(notify,1200);}
       if(connection==='close') {
-        current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);
+        current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);clearInterval(presenceTimer);
+        hooks.onState?.({status:'reconnecting'});
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
         if ([wa.DisconnectReason.loggedOut,wa.DisconnectReason.badSession,wa.DisconnectReason.connectionReplaced,wa.DisconnectReason.forbidden].filter(Boolean).includes(code)) {
           console.log('Session stopped ('+code+'). To link afresh, use a new --session name.'); stop(); return;
         }
         schedule(); return;
       }
-      if(qr && !state.creds.me?.id && process.stdout.isTTY) {
+      if(qr && !state.creds.me?.id && hooks.onState){
+        if(opt.pair && !codeAsked){
+          codeAsked=true;
+          try{const code=await sock.requestPairingCode(opt.pair);if(active())hooks.onState({status:'pair',code});}
+          catch{codeAsked=false;hooks.onState({status:'waiting'});}
+        }else if(!opt.pair)hooks.onState({status:'qr',qr});
+      }
+      if(!opt.web && qr && !state.creds.me?.id && process.stdout.isTTY) {
         if(opt.pair && !codeAsked) {
           codeAsked=true;
           try { const code=await sock.requestPairingCode(opt.pair); if(active()) console.log('Device pairing code: '+code); }
@@ -130,7 +138,7 @@ async function startSession(wa,label,base,opt,logger) {
           const code=await require('qrcode').toString(qr,{type:'terminal',small:true});
           if(active()) console.log('WhatsApp → Linked devices → Link a device\n'+code);
         }
-      } else if(qr && !process.stdout.isTTY && !announced) {
+      } else if(!opt.web && qr && !process.stdout.isTTY && !announced) {
         announced=true; console.log('First pairing needs a private interactive terminal. Run npm start in Codespaces, or docker compose run --rm bot on the VPS.');
       }
       if(connection==='open') {
@@ -139,6 +147,9 @@ async function startSession(wa,label,base,opt,logger) {
         const deliver=()=>reminders.deliver((p,o)=>sock.sendMessage(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
         clearInterval(reminderTimer); reminderTimer=setInterval(deliver,15_000); reminderTimer.unref(); void deliver();
         console.log('Connected · '+label);
+        hooks.onState?.({status:'connected'});
+        const presence=()=>sock.sendPresenceUpdate(settings.value.presence==='online'?'available':'unavailable').catch(()=>{});
+        void presence();clearInterval(presenceTimer);presenceTimer=setInterval(presence,45000);presenceTimer.unref();
         clearTimeout(stopJoin);stopJoin=setTimeout(notify,4000);
         if(opt['test-upload'] && !testStarted){
           testStarted=true;
@@ -166,6 +177,7 @@ async function startSession(wa,label,base,opt,logger) {
         inbox(msg);
       }
     }));
+    sock.ev.on('messages.update',report(updates=>router.update(updates)));
     sock.ev.on('group-participants.update',report(e=>group.changes(sock,settings,e)));
     sock.ev.on('call',report(async calls=>{
       if(settings.value.antiCall) for(const call of calls) if(call.status==='offer') await sock.rejectCall(call.id,call.from);
@@ -179,11 +191,29 @@ async function main() {
   const opt=options(process.argv.slice(2)), base=path.join(cfg.STATE,'sessions');
   fs.mkdirSync(base,{recursive:true,mode:0o700});
   const wa=await import('@whiskeysockets/baileys'), logger=require('pino')({level:'silent'}), stop=[];
-  const shutdown=()=>{ for(const fn of stop) fn(); };
+  const live=new Map();let pairing;
+  const shutdown=()=>{pairing?.close();for(const fn of live.values())fn();for(const fn of stop)fn();};
   process.once('SIGTERM',shutdown); process.once('SIGINT',shutdown);
   console.log('Kanishka NET · '+catalog.names.size+' command names');
-  try { for(const label of labels(base,opt)) stop.push(await startSession(wa,label,base,opt,logger)); }
-  catch(err) { shutdown(); throw err; }
+  try{
+    for(const label of labels(base,opt))live.set(label,await startSession(wa,label,base,opt,logger));
+    if(process.env.PAIRING_ENABLED==='true'){
+      const {createPairingServer,listen}=require('./utils/pairing');
+      const max=cfg.bounded(process.env.MAX_SESSIONS,2,1,10);
+      pairing=createPairingServer({max,createSession:async({id,method,number,onState})=>{
+        if(live.size>=max||process.memoryUsage().rss>650*1024*1024)throw Error('Session capacity reached.');
+        const label='web_'+id;let done=false,finish;
+        live.set(label,()=>{done=true;finish?.();});
+        const notify=event=>{onState(event);if(event.status==='closed')live.delete(label);};
+        try{
+          finish=await startSession(wa,label,base,{session:label,pair:method==='pair'?number:undefined,web:true},logger,{onState:notify});
+          if(done)finish();
+          return ()=>{done=true;finish();live.delete(label);};
+        }catch(error){live.delete(label);throw error;}
+      }});
+      await listen(pairing);console.log('Pairing API enabled on configured host and port.');
+    }
+  }catch(err){shutdown();throw err;}
 }
 if (require.main===module) main().catch(err=>{console.error('Startup:',err.message);process.exitCode=1;});
 module.exports={catalog,options,labels,greetOnce,reconnectDelay,lockDirectory,startSession,makeSocket};

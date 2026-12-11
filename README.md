@@ -1,8 +1,8 @@
-# Kanishka NET
+# Kanishka Net-MD · v2
 
 ![Kanishka MD command menu](assets/banner.jpg)
 
-Kanishka MD is the Sinhala and English WhatsApp assistant for **Kanishka NET**, created by **MR. AMILA KANIHAKA**. Each linked account has its own settings and sends its connection card to its own WhatsApp inbox.
+Kanishka Net-MD is the Sinhala and English WhatsApp assistant for **Kanishka NET**, created by **AmilaKanishka**. Each linked account has its own settings and sends its connection card to its own WhatsApp inbox.
 
 ## GitHub Codespaces එකෙන් පටන් ගන්න
 
@@ -40,7 +40,6 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 | `.menu`, `.menu downloads`, `.allmenu` | Browse categories and command aliases. Reply to a numbered card with `2` or `2, 3` and reuse that card for 30 minutes. |
 | `.song TITLE`, `.video URL`, `.yts TITLE`, `.dl URL` | Pick a search result, then MP3 bitrate or available MP4 resolution. A completed upload includes the exact byte count. |
 | `.tt`, `.fb`, `.in` / `.ig`, `.x`, `.soundcloud`, `.pin` + public video URL | Available audio and video formats. For a share link that redirects to sign-in, paste the original public video or Reel URL. |
-| `.movie TITLE`, `.series TITLE`, `.trailer TITLE` | Family-rated catalogue results, year, genre, official listing and trailer where available |
 | `.vision`, `.ocr`, `.imagine` | Gemini image description, text reading and image generation with a configured Gemini key. These commands send the selected photo or prompt to Google. |
 | `.hd`, `.pdf`, `.ss`, `.news` | Enhance a regular photo, export it as a one-page PDF, request a public website preview, or read Sri Lankan headlines. Website previews use WordPress mShots. |
 | `.remind 15 Take a break`, `.reminders`, `.cancelreminder ID` | The owner schedules private reminders that survive restarts. |
@@ -57,7 +56,7 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 
 ## Media delivery and verification
 
-Baileys is pinned to 7.2.0. An older 6.7.24 connection could authenticate but fail sending with `bad-request`. The existing Codespace session now sends MP3 audio, MP3 document, Opus voice note and MP4 video successfully. Its connection card was also delivered. The Linux container checks cover QR negotiation, codec conversion and 43 command and transport tests.
+Baileys is pinned to 7.2.0. An older 6.7.24 connection could authenticate but fail sending with `bad-request`. The existing Codespace session now sends MP3 audio, MP3 document, Opus voice note and MP4 video successfully. Its connection card was also delivered. The Linux container checks cover QR negotiation, codec conversion and the command, transport and v2 integration tests.
 
 Commands start without waiting for reaction acknowledgements. Media cards display separate icons for video, audio, voice notes and documents. Reopening a recently inspected URL reuses its metadata and cover, and choosing a format reuses the cover for delivery. Compatible MP4 streams are preferred at each resolution. Videos above 64 MiB use document delivery. Downloads and conversions use temporary disk files with a free-space check.
 
@@ -88,5 +87,37 @@ Prefix එක වෙනස් කළ පසු අලුත් prefix එක භ
 - [Baileys connection and QR handling](https://baileys.wiki/docs/socket/connecting/) and [Baileys source](https://github.com/WhiskeySockets/Baileys)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [YouTube JavaScript setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 - [Asitha MD public reference project](https://github.com/shehanbimsara/ASITHA-MD) for the song/video and online-status menu references
-- [Apple Search API](https://performance-partners.apple.com/search-api), [Open-Meteo](https://open-meteo.com/), [Gemini](https://ai.google.dev/gemini-api/docs) and [Groq](https://console.groq.com/docs)
+- [Open-Meteo](https://open-meteo.com/), [Gemini](https://ai.google.dev/gemini-api/docs) and [Groq](https://console.groq.com/docs)
 - [GitHub Codespaces](https://docs.github.com/en/codespaces/developing-in-a-codespace/creating-a-codespace-for-a-repository)
+
+
+## v2 update
+
+The menu uses the owner's requested bold Unicode headings, boxed fields, numbered categories and the existing app link. Counts reflect the actual visible commands. Movies are removed; Education & Search replaces that category. Numbered cards remain reusable for 30 minutes, including replies such as 01, 02.
+
+| Command | Behaviour |
+| --- | --- |
+| .chat on / off or .aichat on / off | Owner enables ordinary-message AI replies in allowed direct chats. .mode inbox allows contacts; .mode private restricts use to owners. |
+| .clearai | Clears the requester's short, per-chat AI memory. Memory expires after ten minutes. |
+| .wiki TOPIC, .define WORD, .study TOPIC, .summarize TEXT | Wikipedia, dictionary and AI study help. Study and summaries require a configured AI provider. |
+| .lyrics SONG or .lerycs SONG | LRCLIB search and numbered song selection. |
+| .spoty SPOTIFY_TRACK_URL | Public Spotify metadata and a public YouTube audio search when selected. It does not decrypt Spotify tracks. |
+| .presence online / offline / auto | Controls account availability. Auto uses typing when enabled, then returns unavailable. |
+| .alwaysonline, .alwaysoffline, .autotyping on / off | Presence and typing shortcuts. |
+| .antimsg on / off | Ignores plain incoming DMs from other contacts, overriding auto AI. Commands still work. It does not block or delete contacts. |
+| .antidelete on / off | Opt-in recovery of recently observed regular messages to the linked account's own inbox, with source, sender and Sri Lanka timestamps. |
+| .anticall on / off, .autoread on / off | Reject calls and control read receipts. |
+| .forward JID TEXT | Owner sends text to a JID. Quote a regular message and omit TEXT to forward it. |
+| .update | Checks installed and upstream commits and displays the real host updater command. |
+| .apply SETTING on / off | Owner settings alias. .settings opens the live preference menu. |
+| .csong, .styker, .wether | Song, sticker and weather aliases. |
+
+Keep AI keys in the ignored host .env. Set GEMINI_API_KEY and optionally GROQ_API_KEY. The assistant is Kanishka Net-MD, created by AmilaKanishka. Replace keys exposed in chat before production use. Live provider success depends on the key, quota and connection.
+
+Anti-delete holds at most 300 small metadata records, 2 MiB total, for fifteen minutes. It excludes View Once and disappearing messages. It downloads media only on revoke, with a 25 MiB cap. Expired media may be unavailable. Restart clears the cache; offline messages cannot be recovered. View Once copy requests use sender consent via .vv and .share.
+
+TikTok first uses yt-dlp and can fall back to TikWM for public videos. It does not invent exact sizes or resolutions. Facebook, Instagram and TikTok support optional separate Netscape cookie files via FACEBOOK_COOKIES, INSTAGRAM_COOKIES and TIKTOK_COOKIES or data/facebook-cookies.txt, data/instagram-cookies.txt and data/tiktok-cookies.txt. Never send cookies to chat or commit them.
+
+Obtain scripts/update.sh with git pull --ff-only, then run bash scripts/update.sh. It installs locked dependencies, checks the code and restarts an existing kanishka-net-v4 PM2 process. Stop foreground instances before restarting to avoid duplicate sessions.
+
+See [the complete web QR and Termux guide](docs/WEB-QR.md). On a small VPS use MAX_SESSIONS=2 and MEDIA_CONCURRENCY=1. PM2/Docker supervise restarts; uptime still depends on the VPS, network and WhatsApp. Codespaces is development hosting and stops with its workspace.

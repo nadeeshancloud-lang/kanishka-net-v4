@@ -74,9 +74,9 @@ test('large video becomes a document and PTT carries its real waveform',()=>{
   const result={file:'/tmp/clip.mp4',ext:'mp4',bytes:65*1024*1024,meta:{duration:60}};
   const doc=uploader.payload({title:'A / test'},{kind:'video',label:'720p'},result,Buffer.from('thumb'));
   assert.ok(doc.document);assert.ok(doc.jpegThumbnail);assert.match(doc.fileName,/KanishkaNet\.mp4$/);
-  assert.match(doc.caption,/📄 DOCUMENT/);
+  assert.match(doc.caption.normalize('NFKC'),/📄 DOCUMENT/);
   const inline=uploader.payload({title:'Test'},{kind:'video',label:'720p'},{...result,bytes:1024});
-  assert.match(inline.caption,/🎬 VIDEO/);
+  assert.match(inline.caption.normalize('NFKC'),/🎬 VIDEO/);
   assert.doesNotMatch(doc.fileName,/[\\/:*?"<>|]/);assert.doesNotMatch(doc.caption,/get app:/);
   const voice=uploader.payload({title:'Voice'},{kind:'audio',delivery:'ptt'}, {...result,waveform:new Uint8Array(64)},Buffer.alloc(10));
   assert.equal(voice.ptt,true);assert.equal(voice.waveform.length,64);

@@ -1,6 +1,6 @@
 {
   "name": "kanishka-net-v4",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "private": true,
   "description": "Kanishka NET WhatsApp assistant",
   "main": "index.js",
@@ -13,7 +13,8 @@
     "doctor": "node scripts/doctor.js",
     "smoke:media": "node scripts/smoke-media.js",
     "pm2": "pm2 start ecosystem.config.js && pm2 save",
-    "smoke:pair": "node scripts/smoke-pair.js"
+    "smoke:pair": "node scripts/smoke-pair.js",
+    "web:qr": "node examples/qr-web.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.2.0",

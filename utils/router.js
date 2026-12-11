@@ -3,7 +3,7 @@ const {Choices,TimedMap} = require('./replyEngine');
 const {jid,direct,parts,identity,admin,allowMode} = require('./messages');
 const {card,UserError,footer,panel} = require('./ui');
 const {transport}=require('./transport');
-const sections = {menu:'Main',downloads:'Downloads',movies:'Movies & TV',studio:'AI studio',tools:'Tools & media lab',groups:'Group controls',games:'Games',settings:'Owner settings'};
+const sections = {menu:'Main',downloads:'Downloads',education:'Education & Search',studio:'AI Studio',tools:'Tools & Media Lab',groups:'Group Controls',games:'Games',settings:'Owner Settings'};
 function registry(plugins) {
   const names = new Map(), groups = new Map();
   for (const plugin of plugins) for (const entry of plugin.commands) {
@@ -37,6 +37,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
   const wire=sharedTransport || transport(sock);
   const outbound=wire.outgoing;
   const send=(chat,payload,quote,options={})=>wire.send(chat,payload,{...(quote?{quoted:quote}:{}),...options});
+  const history=require('./archive').archive(sock,settings,(chat,payload)=>send(chat,payload));
   async function handle(msg) {
     const key = msg?.key;
     if (!key?.id || !sock.user || !msg.message || outbound.get(key.id)) return;
@@ -52,6 +53,13 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       if (settings.value.statusReact) ops.push(sock.sendMessage('status@broadcast',{react:{key:{...key,participant:key.participant || p},text:settings.value.statusEmoji}},{statusJidList:[p]}));
       await Promise.allSettled(ops); return;
     }
+    if(raw.body.protocolMessage?.type===0 && raw.body.protocolMessage.key?.id){
+      const target=raw.body.protocolMessage.key;
+      if(!target.remoteJid||jid(target.remoteJid)===jid(key.remoteJid))
+        await history.recover({...target,remoteJid:key.remoteJid});
+      return;
+    }
+    history.observe(msg);
     const who = identity(sock,msg);
     if (!who.sender || (!who.group && !direct(who.chat))) return;
     const c = raw.context, s = settings.value;
@@ -74,7 +82,15 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       if (!entry) throw new UserError('Unknown command. Open '+s.prefix+'menu.');
       await authorise(entry,ctx);
       await ctx.react(entry.section==='downloads' || ['song','cong','play','video','yt','yts','dl','dn'].includes(name)?'🔍':entry.section==='studio'?'🧠':name==='menu' || name==='help'?'📋':'⚙️');
-      return entry.run(ctx,arg,name);
+      let timer;
+      if(settings.value.autoTyping&&sock.sendPresenceUpdate){
+        const typing=()=>sock.sendPresenceUpdate('composing',ctx.chat).catch(()=>{});
+        void typing();timer=setInterval(typing,8000);timer.unref();
+      }
+      try{return await entry.run(ctx,arg,name);}
+      finally{
+        if(timer){clearInterval(timer);void sock.sendPresenceUpdate('paused',ctx.chat).catch(()=>{});}
+      }
     };
     const body = raw.text;
     if (!body) return;
@@ -105,7 +121,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       if (command) {
         if (!catalog.names.has(name)) { await ctx.reply('Unknown command. Open '+s.prefix+'menu.'); return; }
         await ctx.invoke(name,(command[2] || '').trim());
-      } else if (s.autoAI && !ctx.group && !key.fromMe && !raw.protected) await ctx.invoke('ai',body);
+      } else if (s.autoAI && !ctx.group && (!s.antiMessage || ctx.isOwner) && (!key.fromMe || ctx.myIds.includes(ctx.chat)) && !raw.protected) await ctx.invoke('ai',body);
       else return;
       await react(settings.value.reactionEmoji);
     } catch (err) {
@@ -113,7 +129,10 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       await reportError(err);
     }
   }
-  return {handle,send,wire};
+  async function update(updates){
+    for(const row of updates||[])if(row.update?.messageStubType===1 && row.key?.id)await history.recover(row.key);
+  }
+  return {handle,send,wire,update};
 }
 function createInbox(handle,onError=()=>{}) {
   // Keep status receipts moving when a normal command is waiting on a media upload.

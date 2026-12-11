@@ -62,7 +62,7 @@ async function preview(c,url,kind) {
   await c.choose('downloads',text,actions,cover);
 }
 async function source(c,arg,name) {
-  const family=families[name],kind=['song','cong','play','ytmp3','ringtone'].includes(name)?'audio':['video','yt','ytmp4'].includes(name)?'video':undefined;
+  const family=families[name],kind=['song','cong','csong','play','ytmp3','ringtone'].includes(name)?'audio':['video','yt','ytmp4'].includes(name)?'video':undefined;
   if(!arg)throw new UserError('Usage ❯ '+c.prefix+name+(family?' <public post link>':' <title or HTTPS link>'));
   if(/^<?(?:[a-z][a-z\d+.-]*:|[\w.-]+\.[a-z]{2,}\/)/i.test(arg)) {
     const url=media.sourceLink(arg,family);
@@ -98,39 +98,29 @@ async function checkMedia(c) {
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
     catch{return [name,'Missing or unavailable'];}
   }));
-  values.push(['Bot','v5.1.0'],['Cookies',media.cookiesPath()?'Present on host':'Not configured'],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
+  values.push(['Bot',cfg.release],['Cookies',media.cookiesPath()?'Present on host':'Not configured'],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
     ['Upload limit',size(cfg.maxBytes)],['Active media jobs',String(require('../utils/jobs').queue.active)]);
   await c.card('settings',ui.panel('MEDIA DIAGNOSTICS',values,'Use '+c.prefix+'testmedia all to check uploads independently of YouTube.'));
 }
-const familyRatings=new Set(['G','PG','PG-13','TV-Y','TV-Y7','TV-Y7-FV','TV-G','TV-PG','U','U/A 7+','U/A 13+']);
-function rated(row) { return familyRatings.has(row.contentAdvisoryRating) && row.trackExplicitness!=='explicit' && row.collectionExplicitness!=='explicit'; }
-async function movies(c,arg,name) {
-  if (!arg || arg.length>130) throw new UserError('Enter a film or series title.');
-  const tv=['tv','series'].includes(name);
-  let rows=[];
-  for (const country of ['LK','US']) {
-    const qs=new URLSearchParams({term:arg,entity:tv?'tvSeason':'movie',country,limit:'16',explicit:'No'});
-    const data=await json('https://itunes.apple.com/search?'+qs);
-    rows=(data.results || []).filter(r=>rated(r) && (r.trackViewUrl || r.collectionViewUrl)).slice(0,5);
-    if (rows.length) break;
-  }
-  if (!rows.length) throw new UserError('No titles with a supported family rating were found.');
-  const label=r=>r.trackName || r.collectionName;
-  const detail=(next,r)=>next.card('movies','*'+label(r)+'*\n'+[r.releaseDate?.slice(0,4),r.primaryGenreName,r.contentAdvisoryRating].filter(Boolean).join(' · ')+
-    '\n\n'+String(r.longDescription || r.shortDescription || '').slice(0,400)+'\n\nApple TV · '+(r.trackViewUrl || r.collectionViewUrl)+
-    (r.previewUrl?'\nOfficial trailer · '+r.previewUrl:'')+(name==='imdb'?'\nIMDb title search · https://www.imdb.com/find/?q='+encodeURIComponent(label(r)):''));
-  if (rows.length===1) return detail(c,rows[0]);
-  await c.choose('movies','*'+(tv?'TV series':'Movies')+'*\n\n'+rows.map((r,i)=>(i+1)+'. '+label(r)+' · '+(r.releaseDate || '').slice(0,4)).join('\n')+
-    '\n\n'+ui.choiceHint(rows.length),rows.map(r=>next=>detail(next,r)));
+async function spotify(c,arg){
+  if(!arg||arg.length>180)throw new UserError('Usage ❯ '+c.prefix+'spoty <song name or public Spotify track URL>');
+  if(!/^https?:\/\//i.test(arg))return source(c,arg,'song');
+  let url;try{url=new URL(arg);}catch{}
+  if(!url||url.protocol!=='https:'||url.hostname!=='open.spotify.com'||!/^\/(?:intl-[a-z]+\/)?track\/[A-Za-z0-9]+\/?$/.test(url.pathname))
+    throw new UserError('Use an open.spotify.com track link or search by song name.');
+  const info=await json('https://open.spotify.com/oembed?url='+encodeURIComponent(url.origin+url.pathname));
+  if(!info.title)throw new UserError('No public Spotify track details were returned.');
+  await c.choose('downloads',ui.panel('🎵 SPOTIFY TRACK',[['Title',info.title]],
+    ui.numbered(['Find public audio on YouTube']).join('\n')+'\n\n'+ui.choiceHint(1)+'\n_Spotify metadata only; downloads use the selected public YouTube result._',true),
+    [next=>source(next,info.title,'song')]);
 }
-module.exports={section:'downloads',rated,preview,testMedia,commands:[
+module.exports={section:'downloads',preview,testMedia,commands:[
   {...cmd('testmedia','Send an upload test to your own inbox',testMedia,'owner'),section:'settings'},
   {...cmd('checkmedia','Check host media tools',checkMedia,'owner'),section:'settings'},
-  cmd('song cong play ytmp3 ringtone','Find MP3 audio and sizes',source),
+  cmd('song cong csong play ytmp3 ringtone','Find MP3 audio and sizes',source),
   cmd('video yt ytmp4','Find MP4 video and sizes',source),
   cmd('yts','Search YouTube by title',source),cmd('dl dn','Choose audio or video',source),
   cmd('tt tiktok','TikTok links',source),cmd('fb facebook','Facebook links',source),cmd('in ig insta','Instagram links',source),
   cmd('twitter x','X video links',source),cmd('threads','Threads media links',source),cmd('soundcloud','SoundCloud audio',source),cmd('pin pinterest','Pinterest video links',source),
-  {...cmd('mv movie imdb trailer','Film details and official trailers',movies),section:'movies'},
-  {...cmd('series tv','Look up TV series',movies),section:'movies'}
+  cmd('spoty spotify','Read Spotify track details and find public audio',spotify)
 ]};

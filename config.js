@@ -5,9 +5,10 @@ const ROOT = __dirname;
 const STATE = path.resolve(process.env.BOT_STATE_DIR || ROOT);
 const BASE = { mode:'private', prefix:'.', statusView:true, statusReact:true, statusEmoji:'🤍',
   reactions:true, reactionEmoji:'✅', banners:true, autoAI:false, antiCall:false, autoRead:false,
+  antiDelete:false, antiMessage:false, autoTyping:false, presence:'offline',
   antiLinkGroups:[], welcomeGroups:[], goodbyeGroups:[], channel:'' };
 const MODES = ['private','public','inbox','groups'];
-const BOOL_KEYS = ['statusView','statusReact','reactions','banners','autoAI','antiCall','autoRead'];
+const BOOL_KEYS = ['statusView','statusReact','reactions','banners','autoAI','antiCall','autoRead','antiDelete','antiMessage','autoTyping'];
 function validEmoji(value) {
   return typeof value === 'string' && value.length <= 20 && /\p{Extended_Pictographic}/u.test(value) &&
     [...new Intl.Segmenter().segment(value)].length === 1;
@@ -15,6 +16,7 @@ function validEmoji(value) {
 function settingsFrom(raw = {}) {
   const out = { ...BASE };
   if (MODES.includes(raw.mode)) out.mode = raw.mode;
+  if (['online','offline','auto'].includes(raw.presence)) out.presence=raw.presence;
   const prefix = raw.prefix ?? process.env.PREFIX;
   if (typeof prefix === 'string' && /^[.!?#/~_-]$/.test(prefix)) out.prefix = prefix;
   const legacy = { statusView:'autoStatusView', statusReact:'autoStatusReact', reactions:'autoDoneReact' };
@@ -57,7 +59,7 @@ function bounded(value, fallback, min, max) {
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
 module.exports = { ROOT,STATE,BASE,MODES,BOOL_KEYS,settingsFrom,settingsStore,validEmoji,bounded,readJson,writeJson,
-  brand:'Kanishka NET', persona:'Kanishka MD', creator:'MR. AMILA KANIHAKA',
+  brand:'Kanishka NET', persona:'Kanishka Net-MD', creator:'AmilaKanishka', release:'v2',
   repo:'https://github.com/nadeeshancloud-lang/kanishka-net-v4',
   maxBytes:Math.min(1_950_000_000,bounded(process.env.MAX_MEDIA_MB,1860,4,1860)*1024*1024),
   maxSeconds:bounded(process.env.MAX_MEDIA_SECONDS,7200,15,14400), jobs:bounded(process.env.MEDIA_CONCURRENCY,1,1,3) };
