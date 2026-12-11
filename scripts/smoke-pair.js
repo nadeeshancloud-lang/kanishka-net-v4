@@ -8,7 +8,7 @@ async function main() {
   try {
     const wa=await import('@whiskeysockets/baileys');
     const {state}=await wa.useMultiFileAuthState(dir);
-    sock=makeSocket(wa,state,require('pino')({level:'silent'}));
+    sock=await makeSocket(wa,state,require('pino')({level:'silent'}));
     const challenge=await new Promise((resolve,reject)=>{
       timer=setTimeout(()=>reject(Error('Timed out waiting for WhatsApp to offer pairing.')),30_000);
       sock.ev.on('connection.update',u=>{

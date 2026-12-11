@@ -15,5 +15,4 @@ jobs:
       - name: Test commands, QR tools, banners and codecs
         run: docker run --rm kanishka-net:check sh -ec 'npm test && npm run doctor && npm run smoke:media'
       - name: Check WhatsApp pre-link handshake
-        continue-on-error: true
         run: docker run --rm kanishka-net:check npm run smoke:pair

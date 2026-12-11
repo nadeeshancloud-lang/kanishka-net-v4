@@ -15,6 +15,31 @@ const {rated}=require('../plugins/media');
 const {identityAnswer}=require('../plugins/tools_ai');
 const {calc}=require('../plugins/utilities');
 const {UserError,cards}=require('../utils/ui');
+const {makeSocket}=require('../index');
+test('pairing announces the current WhatsApp Web version instead of a stale bundled version',async()=>{
+  let socketOptions;
+  const wa={
+    fetchLatestWaWebVersion:async()=>({isLatest:true,version:[2,3000,1234567890]}),
+    fetchLatestBaileysVersion:async()=>{throw Error('Unexpected fallback');},
+    Browsers:{ubuntu:()=>['Ubuntu','Chrome','24']},
+    default:options=>{socketOptions=options;return {};}
+  };
+  await makeSocket(wa,{},{});
+  assert.deepEqual(socketOptions.version,[2,3000,1234567890]);
+});
+test('version resolution has a checked fallback and rejects an unresolved version',async()=>{
+  let socketOptions;
+  const wa={
+    fetchLatestWaWebVersion:async()=>({isLatest:false}),
+    fetchLatestBaileysVersion:async()=>({isLatest:true,version:[2,3000,1200000000]}),
+    Browsers:{ubuntu:()=>['Ubuntu','Chrome','24']},
+    default:options=>{socketOptions=options;return {};}
+  };
+  await makeSocket(wa,{},{});
+  assert.deepEqual(socketOptions.version,[2,3000,1200000000]);
+  wa.fetchLatestBaileysVersion=async()=>({isLatest:false});
+  await assert.rejects(makeSocket(wa,{},{}),/Unable to resolve/);
+});
 const self='10000000001@s.whatsapp.net',alice='10000000002@s.whatsapp.net',bob='10000000003@s.whatsapp.net',group='101-102@g.us';
 let serial=0;
 function msg(chat,text,extra={},payload) { return {key:{id:'m'+(++serial),remoteJid:chat,...extra},message:payload || {conversation:text}}; }
