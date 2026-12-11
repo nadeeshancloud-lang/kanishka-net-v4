@@ -5,11 +5,11 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 if (fs.existsSync(path.join(__dirname,'.env'))) process.loadEnvFile(path.join(__dirname,'.env'));
 const cfg = require('./config');
-const {registry,createRouter} = require('./utils/router');
+const {registry,createRouter,createInbox} = require('./utils/router');
 const {jid} = require('./utils/messages');
 const {card} = require('./utils/ui');
 const group = require('./plugins/group');
-const catalog = registry([require('./plugins/owner'),require('./plugins/media'),require('./plugins/tools_ai'),require('./plugins/utilities'),group]);
+const catalog = registry([require('./plugins/owner'),require('./plugins/media'),require('./plugins/tools_ai'),require('./plugins/utilities'),require('./plugins/creative'),group]);
 function labelOK(s) { return /^[a-zA-Z0-9_-]{1,64}$/.test(s); }
 function options(argv) {
   const opt={};
@@ -57,14 +57,20 @@ function greetOnce(directory,settings) {
 function reconnectDelay(attempt,random=Math.random) {
   return Math.min(60_000,1000*2**Math.min(6,attempt))+Math.floor(random()*500);
 }
+function makeSocket(wa,state,logger) {
+  return wa.default({auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:false,
+    syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,
+    connectTimeoutMs:30_000,defaultQueryTimeoutMs:30_000,getMessage:async()=>undefined});
+}
 async function startSession(wa,label,base,opt,logger) {
   const directory=path.join(base,label);
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const unlock=await lockDirectory(directory), settings=cfg.settingsStore(directory), greet=greetOnce(directory,settings);
-  let stopped=false, timer, attempt=0, current, stopJoin;
+  const reminders=require('./utils/reminders').reminders(directory);
+  let stopped=false, timer, attempt=0, current, stopJoin, reminderTimer;
   const stop=()=>{
     if(stopped) return;
-    stopped=true; clearTimeout(timer); clearTimeout(stopJoin);
+    stopped=true; clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);
     if(current) current.end(undefined);
     unlock();
   };
@@ -76,18 +82,17 @@ async function startSession(wa,label,base,opt,logger) {
   async function connect() {
     const {state,saveCreds}=await wa.useMultiFileAuthState(directory);
     if(stopped) return;
-    const sock=wa.default({auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:false,
-      syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,connectTimeoutMs:30_000,
-      defaultQueryTimeoutMs:30_000,getMessage:async()=>undefined});
+    const sock=makeSocket(wa,state,logger);
     current=sock;
-    const router=createRouter(sock,settings,catalog,()=>[label]);
+    const router=createRouter(sock,settings,catalog,()=>[label],reminders);
     const active=()=>current===sock && !stopped;
+    const inbox=createInbox(msg=>active() && router.handle(msg),e=>console.error('Message event:',e.name));
     const report=fn=>(...args)=>{if(active()) Promise.resolve().then(()=>fn(...args)).catch(e=>console.error('Session event:',label,e.name));};
     sock.ev.on('creds.update',report(saveCreds));
     let codeAsked=false, announced=false;
     sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr})=>{
       if(connection==='close') {
-        current=undefined; clearTimeout(stopJoin);
+        current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
         if ([wa.DisconnectReason.loggedOut,wa.DisconnectReason.badSession,wa.DisconnectReason.connectionReplaced,wa.DisconnectReason.forbidden].filter(Boolean).includes(code)) {
           console.log('Session stopped ('+code+'). To link afresh, use a new --session name.'); stop(); return;
@@ -110,6 +115,8 @@ async function startSession(wa,label,base,opt,logger) {
         attempt=0;
         const self=jid(sock.user?.id);
         const notify=()=>greet(self,state.creds.signedIdentityKey?.public,payload=>router.send(self,payload));
+        const deliver=()=>reminders.deliver((p,o)=>sock.sendMessage(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
+        clearInterval(reminderTimer); reminderTimer=setInterval(deliver,15_000); reminderTimer.unref(); void deliver();
         console.log('Connected · '+label);
         try { await notify(); } catch { if(active()) stopJoin=setTimeout(()=>{if(active()) notify().catch(()=>console.error('Connected banner pending.'));},3500); }
       }
@@ -118,7 +125,7 @@ async function startSession(wa,label,base,opt,logger) {
       if(type!=='notify') return;
       for (const msg of messages) {
         if (!active()) break;
-        router.handle(msg).catch(e=>console.error('Message event:',e.name));
+        inbox(msg);
       }
     }));
     sock.ev.on('group-participants.update',report(e=>group.changes(sock,settings,e)));
@@ -141,4 +148,4 @@ async function main() {
   catch(err) { shutdown(); throw err; }
 }
 if (require.main===module) main().catch(err=>{console.error('Startup:',err.message);process.exitCode=1;});
-module.exports={catalog,options,labels,greetOnce,reconnectDelay,lockDirectory,startSession};
+module.exports={catalog,options,labels,greetOnce,reconnectDelay,lockDirectory,startSession,makeSocket};

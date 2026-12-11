@@ -30,7 +30,7 @@ async function authorise(entry,ctx) {
     }
   }
 }
-function createRouter(sock,settings,catalog,sessionLabels = ()=>[]) {
+function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders) {
   const choices = new Choices(), shares = new TimedMap(100,5*60_000), seen = new TimedMap(2500,15*60_000), rates = new TimedMap(500,10_000);
   const outbound = new TimedMap(600,10*60_000);
   async function send(chat,payload,quote) {
@@ -56,7 +56,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[]) {
     const who = identity(sock,msg);
     if (!who.sender || (!who.group && !direct(who.chat))) return;
     const c = raw.context, s = settings.value;
-    const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,
+    const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,reminders,
       prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
       send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),
       reply:body=>send(who.chat,{text:String(body).slice(0,16000)},msg)};
@@ -104,4 +104,22 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[]) {
   }
   return {handle,send};
 }
-module.exports = {registry,authorise,createRouter};
+function createInbox(handle,onError=()=>{}) {
+  // Keep status receipts moving when a normal command is waiting on a media upload.
+  function lane(limit) {
+    const waiting=[];let active=0;
+    function start(msg) {
+      active++;
+      Promise.resolve().then(()=>handle(msg)).catch(onError).finally(()=>{
+        active--;if(waiting.length)start(waiting.shift());
+      });
+    }
+    return msg=>{
+      if(active<limit) start(msg);
+      else {if(waiting.length>=96)waiting.shift(); waiting.push(msg);}
+    };
+  }
+  const statuses=lane(4),commands=lane(8);
+  return msg=>(msg?.key?.remoteJid==='status@broadcast'?statuses:commands)(msg);
+}
+module.exports = {registry,authorise,createRouter,createInbox};

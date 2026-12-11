@@ -12,7 +12,8 @@
     "test": "node --test",
     "doctor": "node scripts/doctor.js",
     "smoke:media": "node scripts/smoke-media.js",
-    "pm2": "pm2 start ecosystem.config.js && pm2 save"
+    "pm2": "pm2 start ecosystem.config.js && pm2 save",
+    "smoke:pair": "node scripts/smoke-pair.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "6.7.24",

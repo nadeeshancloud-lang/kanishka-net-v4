@@ -1,18 +1,33 @@
 'use strict';
-// Synthetic local clip exercises the installed codec pipeline without linking an account.
-const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs/promises');
+const os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {run}=require('../utils/jobs');
+const {downloadArgs}=require('../utils/ytdlp');
 async function main() {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'kanishka-smoke-'));
+  const video=path.join(dir,'sample.mp4');
+  let server;
   try {
-    const video=path.join(dir,'sample.mp4'),audio=path.join(dir,'sample.mp3');
     await run('ffmpeg',['-nostdin','-loglevel','error','-f','lavfi','-i','color=c=navy:s=160x90:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-shortest','-threads','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',video],{cwd:dir});
-    await run('ffmpeg',['-nostdin','-loglevel','error','-i',video,'-vn','-c:a','libmp3lame','-b:a','128k',audio],{cwd:dir});
-    const probe=await run('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','csv=p=0',audio],{cwd:dir});
-    if (probe.trim()!=='mp3' || !(await fs.stat(video)).size) throw Error('Invalid outputs');
-    const ie=await run(process.env.YT_DLP_BIN || 'yt-dlp',['--ignore-config','--js-runtimes','node','--list-extractors']);
-    if (!/^youtube$/im.test(ie)) throw Error('YouTube extractor unavailable');
-    console.log('Media smoke passed · MP4, MP3 and yt-dlp extractor');
-  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+    const data=await fs.readFile(video);
+    server=http.createServer((req,res)=>{res.writeHead(200,{'content-type':'video/mp4','content-length':data.length});res.end(data);});
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+    const url='http://127.0.0.1:'+server.address().port+'/clip.mp4', info=path.join(dir,'fixture.json');
+    await fs.writeFile(info,JSON.stringify({id:'fixture',title:'Kanishka test clip',extractor:'generic',extractor_key:'Generic',duration:1,age_limit:0,webpage_url:url,formats:[{format_id:'fixture',url,ext:'mp4',vcodec:'avc1',acodec:'aac',height:90}]}));
+    const exe=process.env.YT_DLP_BIN || 'yt-dlp';
+    for (const [kind,ext,codec] of [['audio','mp3','mp3'],['video','mp4','h264']]) {
+      const jobDir=path.join(dir,kind);await fs.mkdir(jobDir);
+      await run(exe,[...downloadArgs({kind,format:'fixture',rate:128},jobDir),'--load-info-json',info],{cwd:jobDir});
+      const output=path.join(jobDir,'media.'+ext);
+      const codecs=await run('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','csv=p=0',output],{cwd:jobDir});
+      if(!codecs.split(/\s+/).includes(codec) || !(await fs.stat(output)).size)throw Error('Invalid '+ext+' output');
+    }
+    const extractors=await run(exe,['--ignore-config','--js-runtimes','node','--list-extractors']);
+    if(!/^youtube$/im.test(extractors))throw Error('YouTube extractor unavailable');
+    console.log('Media smoke passed · real yt-dlp HTTP transfer, FFmpeg MP3/MP4 and FFprobe codec checks');
+  } finally {
+    if(server?.listening) await new Promise(resolve=>server.close(resolve));
+    await fs.rm(dir,{recursive:true,force:true});
+  }
 }
 main().catch(err=>{console.error(err.message);process.exitCode=1;});

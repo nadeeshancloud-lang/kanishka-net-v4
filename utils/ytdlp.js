@@ -74,16 +74,19 @@ function details(info,items) {
   lines.push('','Reply to this card with a number. The exact file size appears after conversion.');
   return lines.join('\n');
 }
-async function download(url,choice,dir) {
+function downloadArgs(choice,dir) {
   const args = [...base,'--match-filter',matcher,'--max-filesize',String(cfg.maxBytes),'--no-progress',
     '--concurrent-fragments','1','--postprocessor-args','ffmpeg:-threads 1','-f',choice.format,
     '-o',path.join(dir,'media.%(ext)s')];
   if (choice.kind === 'audio') args.push('-x','--audio-format','mp3','--audio-quality',choice.rate+'K');
   else args.push('--merge-output-format','mp4','--remux-video','mp4');
-  await run(exe,[...args,'--',sourceLink(url)],{cwd:dir,timeout:300_000,output:256*1024});
+  return args;
+}
+async function download(url,choice,dir) {
+  await run(exe,[...downloadArgs(choice,dir),'--',sourceLink(url)],{cwd:dir,timeout:300_000,output:256*1024});
   const ext = choice.kind==='audio'?'mp3':'mp4', file = path.join(dir,'media.'+ext);
   const stat = await fs.stat(file).catch(()=>null);
   if (!stat || !stat.size || stat.size>cfg.maxBytes) throw new UserError('This format is unavailable or exceeds the '+size(cfg.maxBytes)+' upload limit. Try a smaller format.');
   return {file,bytes:stat.size,ext};
 }
-module.exports = {sources,sourceLink,eligible,choices,details,search,inspect,download};
+module.exports = {sources,sourceLink,eligible,choices,details,search,inspect,download,downloadArgs};

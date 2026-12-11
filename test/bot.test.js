@@ -156,3 +156,52 @@ test('local calculator handles precedence and invalid input',()=>{
 test('backoff is bounded and does not report artificial network latency',()=>{
   assert.equal(reconnectDelay(0,()=>0),1000);assert.equal(reconnectDelay(40,()=>0),60000);
 });
+
+test('ping times a server response and handles a timed-out query',async()=>{
+  const h=harness();let request;
+  h.sock.query=async(node,timeout)=>{request={node,timeout};return {tag:'iq'};};
+  await h.run(msg(alice,'.ping'));assert.equal(request.node.content[0].tag,'ping');assert.equal(request.timeout,8000);
+  assert.ok(h.events.some(e=>e.payload?.text?.includes('round trip')));
+  h.sock.query=async()=>{throw Error('timeout');};await h.run(msg(alice,'.ping'));assert.ok(h.events.some(e=>e.payload?.text?.includes('did not answer')));
+});
+test('status ingress proceeds while ordinary commands wait',async()=>{
+  const {createInbox}=require('../utils/router');const order=[],releases=[];
+  const submit=createInbox(async m=>{order.push(m.key.remoteJid);if(m.key.remoteJid===alice)await new Promise(r=>releases.push(r));});
+  for(let i=0;i<12;i++)submit(msg(alice,'queued'));
+  submit(msg('status@broadcast','live',{participant:bob}));await new Promise(setImmediate);
+  assert.equal(releases.length,8);assert.ok(order.includes('status@broadcast'));
+  releases.splice(0).forEach(fn=>fn());await new Promise(setImmediate);releases.splice(0).forEach(fn=>fn());
+});
+test('saved reminders survive restarts and retry delivery with the same WhatsApp message ID',async t=>{
+  const {reminders}=require('../utils/reminders');const dir=scratch(t);let now=1000;
+  const first=reminders(dir,()=>now),id=first.add('1 test reminder');assert.match(first.list()[0],new RegExp(id));
+  const fresh=reminders(dir,()=>now);now+=60001;const ids=[];
+  await assert.rejects(fresh.deliver(async(p,o)=>{ids.push(o.messageId);throw Error();}));
+  await fresh.deliver(async(p,o)=>{ids.push(o.messageId);assert.match(p.text,/test reminder/);});
+  assert.equal(ids[0],ids[1]);assert.deepEqual(reminders(dir).list(),[]);
+});
+test('reminder cancellation works before delivery',t=>{
+  const {reminders}=require('../utils/reminders');const r=reminders(scratch(t));r.remove(r.add('1 note'));
+  assert.deepEqual(r.list(),[]);assert.throws(()=>r.add('0 now'));assert.throws(()=>r.remove('missing'));
+});
+test('photo PDF has valid byte offsets and a JPEG stream',()=>{
+  const {photoPdf}=require('../plugins/creative');const jpg=fs.readFileSync(path.join(__dirname,'..','assets','banner.jpg'));
+  const pdf=photoPdf(jpg,960,540),txt=pdf.toString('latin1');
+  assert.match(txt,/^%PDF-1.4/);assert.ok(pdf.indexOf(jpg)>0);
+  const start=Number(txt.match(/startxref\n(\d+)/)[1]);assert.equal(txt.slice(start,start+4),'xref');
+  const rows=txt.slice(start).split('\n').slice(3,8);
+  rows.forEach((r,i)=>assert.ok(txt.slice(Number(r.slice(0,10))).startsWith((i+1)+' 0 obj')));
+});
+test('website preview accepts public HTTPS and rejects private address forms',()=>{
+  const {publicPage}=require('../plugins/creative');assert.equal(publicPage('clip7.online'),'https://clip7.online/');
+  for(const input of ['http://example.com','https://localhost','https://192.168.1.2','https://host.internal','https://a:b@example.com','https://[::1]'])assert.throws(()=>publicPage(input));
+});
+test('image commands report a missing provider key without sending media',async()=>{
+  const prev=process.env.GEMINI_API_KEY;delete process.env.GEMINI_API_KEY;
+  try{const h=harness();await h.run(msg(alice,'.imagine a beach'));assert.ok(h.events.some(e=>e.payload?.text?.includes('GEMINI_API_KEY')));}
+  finally{if(prev!==undefined)process.env.GEMINI_API_KEY=prev;}
+});
+test('all media delivery options use fixed argument arrays and the configured output limits',()=>{
+  const args=media.downloadArgs({kind:'audio',format:'140',rate:128},'sandbox');
+  for(const v of ['--ignore-config','--no-plugin-dirs','--age-limit','--max-filesize','--audio-format','mp3','--match-filter'])assert.ok(args.includes(v));
+});

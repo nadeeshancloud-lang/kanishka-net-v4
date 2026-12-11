@@ -46,9 +46,10 @@ async function mode(c,arg) {
   c.settings.update({mode:arg}); await c.reply('Bot mode · '+arg);
 }
 async function ping(c) {
-  const start=performance.now(), result=await c.reply('Measuring WhatsApp send time…');
-  const label='WhatsApp send acknowledgement · '+Math.round(performance.now()-start)+' ms';
-  try { await c.sock.sendMessage(c.chat,{text:label,edit:result.key}); } catch { await c.reply(label); }
+  const start=performance.now();
+  try { await c.sock.query({tag:'iq',attrs:{to:'@s.whatsapp.net',type:'get',xmlns:'w:p'},content:[{tag:'ping',attrs:{}}]},8000); }
+  catch { throw new UserError('The WhatsApp server did not answer the ping in time.'); }
+  await c.reply('VPS ↔ WhatsApp · '+Math.round(performance.now()-start)+' ms round trip');
 }
 const system = [
   cmd('menu help','Browse command sections',menu),
@@ -57,7 +58,7 @@ const system = [
     await c.reply(text);
   }),
   cmd('alive','Show online status',c=>c.card('connected','*Kanishka MD is online*\n'+cfg.brand+' · uptime '+time(process.uptime()))),
-  cmd('ping speed','Measure WhatsApp send time',ping),
+  cmd('ping speed','Measure WhatsApp round-trip latency',ping),
   cmd('system runtime','Show process memory and uptime',c=>c.reply('Kanishka NET · '+os.platform()+'/'+os.arch()+'\nProcess RAM · '+size(process.memoryUsage().rss)+'\nCPU cores visible · '+os.availableParallelism()+'\nUptime · '+time(process.uptime()))),
   cmd('owner creator','Show the creator',c=>c.reply('Kanishka MD was created by '+cfg.creator+'.')),
   cmd('repo script','Open the project',c=>c.reply(cfg.repo)),
@@ -70,6 +71,9 @@ const owner = [
     c.settings.update({statusView:arg==='on',statusReact:arg==='on'}); await c.reply('Status views and reactions · '+arg);
   },'owner'),
   ...['anticall','autoread'].map(k=>cmd(k,'Turn '+k+' on or off',(c,arg)=>preferences(c,k+' '+arg),'owner')),
+  cmd('shedmsg remind','Schedule a reminder in your own inbox',async(c,arg)=>{const id=c.reminders.add(arg);await c.reply('Reminder scheduled · '+id);},'owner'),
+  cmd('reminders','List your pending reminders',c=>c.reply(c.reminders.list().join('\n') || 'No pending reminders.'),'owner'),
+  cmd('cancelreminder','Cancel a reminder by ID',async(c,arg)=>{c.reminders.remove(arg);await c.reply('Reminder cancelled.');},'owner'),
   cmd('pair','Open device-linking instructions',c=>c.reply('In your private host terminal run npm start for QR pairing. For a second account run node index.js --session second --pair YOUR_NUMBER. Enter its code in WhatsApp → Linked devices.'),'owner'),
   cmd('sessions','Show the connected session',c=>c.reply('This account is connected · '+c.sessionLabels().join(', ')),'owner'),
   cmd('setjid','Set a destination group or channel',async(c,arg)=>{

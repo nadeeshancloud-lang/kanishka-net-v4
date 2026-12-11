@@ -8,6 +8,7 @@ Kanishka MD is the Sinhala and English WhatsApp assistant for **Kanishka NET**, 
 
 1. [Open in Codespaces](https://codespaces.new/nadeeshancloud-lang/kanishka-net-v4) විවෘත කර `main` සඳහා Codespace එක create කරන්න. පරණ Codespace එකක වැඩ කරනවා නම් අලුත් code එක ලබාගෙන **Codespaces: Rebuild Container** ක්‍රියාත්මක කරන්න.
 2. Setup එක Node 24, FFmpeg, FFprobe, yt-dlp සහ එහි YouTube JavaScript dependencies සකස් කරනවා. Terminal එකේ **Media smoke passed** පෙනෙන තෙක් ඉන්න. සම්පූර්ණ පරීක්ෂණ නැවත ධාවනය සඳහා `npm test && npm run doctor && npm run smoke:media` භාවිත කරන්න.
+   WhatsApp server එක QR ලබා දෙනවාද කලින් බලන්න `npm run smoke:pair` යොදන්න. මෙය token එක memory එකේ render කර ඉවත දමනවා.
 3. Private Codespaces terminal එකේ `npm start` ධාවනය කරන්න. WhatsApp → **Linked devices → Link a device** ගිහින් terminal QR එක scan කරන්න. ඉඩ අඩු නම් terminal එක විශාල කරන්න. QR එක සහ pairing code එක ගිණුම link කරන පුද්ගලයාට පමණක් පෙන්වන්න.
 4. ඔයාගේ **Message yourself** inbox එකට **Kanishka MD connected** banner එක එනවා. එම chat එකට `.menu` යවන්න. Menu එකට **Reply** කර අංකය යවන්න. අලුත් sessions පටන් ගන්නේ private mode එකෙන්.
 5. Status එකක්, ඔයාගේම කෙටි media clip එකක් සහ `.ping` එකක් පරීක්ෂා කරන්න. Code වෙනස් කළ විට QR එක නැවත scan කරන්න අවශ්‍ය වන්නේ session එක අහෝසි කර ඇත්නම් හෝ session දත්ත නැති වී ඇත්නම්. Codespace එක නවත්වන විට bot එකත් නවතිනවා.
@@ -40,6 +41,9 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 | `.song TITLE`, `.video URL`, `.yts TITLE`, `.dl URL` | Pick a search result, then MP3 bitrate or available MP4 resolution. A completed upload includes the exact byte count. |
 | `.tt`, `.fb`, `.ig`, `.x`, `.soundcloud`, `.pin` + public URL | Audio or video formats the source actually offers |
 | `.movie TITLE`, `.series TITLE`, `.trailer TITLE` | Family-rated catalogue results, year, genre, official listing and trailer where available |
+| `.vision`, `.ocr`, `.imagine` | Gemini image description, text reading and image generation with a configured Gemini key. These commands send the selected photo or prompt to Google. |
+| `.hd`, `.pdf`, `.ss`, `.news` | Enhance a regular photo, export it as a one-page PDF, request a public website preview, or read Sri Lankan headlines. Website previews use WordPress mShots. |
+| `.remind 15 Take a break`, `.reminders`, `.cancelreminder ID` | The owner schedules private reminders that survive restarts. |
 | `.owner`, `.ai Who made you?` | Kanishka MD identifies its creator locally, including without an API key |
 | `.ai QUESTION`, `.groq QUESTION` | Sinhala or English AI answers with a configured Gemini or Groq key |
 | `.vv`, `.share`, `.save` | The owner requests a copy. The named sender can approve by sending a **new regular** photo or video with the share caption within five minutes. Delivery goes to the linked account’s own inbox. |
@@ -47,7 +51,7 @@ Docker නැති Linux host එකක `bash setup.sh` ක්‍රියා�
 | `.ginfo`, `.poll`, `.mute`, `.antilink`, `.welcome` | Group information, polls and admin-checked group management |
 | `.sticker`, `.tomp3`, `.tovn`, `.tts`, `.qr`, `.logo` | Convert regular attachments, create a voice note, QR or text graphic |
 | `.wiki`, `.weather Colombo`, `.currency 10 USD LKR`, `.calc`, `.quiz` | Information and local tools |
-| `.ping`, `.system` | Measured WhatsApp send acknowledgement time, process RAM and uptime |
+| `.ping`, `.system` | Measured VPS-to-WhatsApp IQ round-trip time, process RAM and uptime |
 
 පළමු status එක ලැබෙන විටම read receipt සහ තෝරා ඇති reaction එක යවනවා. Network එක, WhatsApp සේවාව සහ VPS කලාපය මත ප්‍රමාදය වෙනස් වෙනවා. Download limits මුලින් 40 MiB, විනාඩි 15 සහ එක් media job එකක්. උපරිම අමතර jobs තුනක් queue වෙනවා. Temporary files upload එකෙන් පසු හෝ error එකකදී මකා දමනවා. ඇතැම් links source login, region restriction හෝ provider limits නිසා ලබාගත නොහැකියි.
 

@@ -9,6 +9,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       MAX_MEDIA_MB: ${MAX_MEDIA_MB:-40}
       MAX_MEDIA_SECONDS: ${MAX_MEDIA_SECONDS:-900}
