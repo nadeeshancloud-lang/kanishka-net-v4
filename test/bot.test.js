@@ -78,7 +78,7 @@ test('connection banner goes to self once per boot, including after a restart',a
   const send=async payload=>events.push({chat:self,payload});
   const greet=greetOnce(dir,s);await Promise.all([greet(self,[1],send),greet(self,[1],send)]);
   await greet(self,[1],send);assert.equal(events.length,1);
-  assert.match(events[0].payload.image.url,/connected\.jpg$/);
+  assert.match(events[0].payload.image.url,/banner\.jpg$/);
   await greetOnce(dir,s)(self,[1],send);assert.equal(events.length,2);assert.match(events[0].payload.caption,/Kanishka MD connected/);
   await greet(self,[2],send);assert.equal(events.length,3);
 });
