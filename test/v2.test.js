@@ -31,7 +31,11 @@ test('owner controls persist and other contacts cannot change them',async()=>{
   const h=harness();await h.run('.antidelete on');await h.run('.antimsg on');await h.run('.autotyping on');await h.run('.presence online');
   assert.equal(h.settings.value.antiDelete,true);assert.equal(h.settings.value.antiMessage,true);
   assert.equal(h.settings.value.autoTyping,true);assert.equal(h.settings.value.presence,'online');
+  assert.equal(h.settings.value.alwaysOnline,true);
+  const presence=require('../utils/presenceEngine').initPresence(h.sock,h.settings);
+  presence.connected();
   assert.ok(h.events.some(e=>e.state==='available'));
+  presence.stop();
   await h.run('.antidelete off',{chat:other,owner:false});assert.equal(h.settings.value.antiDelete,true);
 });
 test('automatic AI answers the owner’s own normal messages and never loops on its own outbound IDs',async t=>{

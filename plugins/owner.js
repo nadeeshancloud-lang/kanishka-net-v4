@@ -59,7 +59,7 @@ async function preferences(c,arg){
   else if(['statusemoji','reactionemoji'].includes(key)&&cfg.validEmoji(value))patch={[key==='statusemoji'?'statusEmoji':'reactionEmoji']:value};
   else if(key==='presence'&&['online','offline','auto'].includes(value))patch={presence:value};
   else throw new UserError('Use on/off, presence online/offline/auto, a single supported prefix or a single emoji.');
-  c.settings.update(patch);
+  c.settings.update(cfg.settingsPatch(c.settings.value,patch));
   require('../utils/presenceEngine').applyPresenceMode(c.sock);
   await c.reply(panel('✅ SETTING SAVED',[[raw,value]],key==='chat'&&value==='on'?
     'AI replies in allowed direct chats. Use '+code(c.prefix+'mode inbox')+' for other contacts.':''));

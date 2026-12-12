@@ -56,12 +56,8 @@ function writeJson(file, value) {
     fs.renameSync(temp, file);
   } finally { fs.rmSync(temp, { force:true }); }
 }
-function settingsStore(directory,{inheritDefaults=true}={}) {
-  const file = path.join(directory, 'settings.json');
-  let value = settingsFrom(readJson(file, undefined) ?? (inheritDefaults ? readJson(path.join(STATE,'data','settings.json'), {}) : {}));
-  return { get value() { return value; },
-    update(patch) {
-      const merged={...value,...patch};
+function settingsPatch(current,patch){
+      const merged={...current,...patch};
       if(Object.hasOwn(patch,'presence')){
         merged.alwaysOnline=patch.presence==='online';
         merged.alwaysOffline=patch.presence==='offline';
@@ -70,7 +66,14 @@ function settingsStore(directory,{inheritDefaults=true}={}) {
       if(patch.alwaysOffline){merged.alwaysOnline=false;merged.autoTyping=false;merged.autoRecording=false;}
       if(patch.autoTyping){merged.autoRecording=false;merged.alwaysOffline=false;}
       if(patch.autoRecording){merged.autoTyping=false;merged.alwaysOffline=false;}
-      const next=settingsFrom(merged);
+      return settingsFrom(merged);
+}
+function settingsStore(directory,{inheritDefaults=true}={}) {
+  const file = path.join(directory, 'settings.json');
+  let value = settingsFrom(readJson(file, undefined) ?? (inheritDefaults ? readJson(path.join(STATE,'data','settings.json'), {}) : {}));
+  return { get value() { return value; },
+    update(patch) {
+      const next=settingsPatch(value,patch);
       writeJson(file,next);
       value=next;
       return next;
@@ -80,7 +83,7 @@ function bounded(value, fallback, min, max) {
   const n = Number(value);
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
-module.exports = { ROOT,STATE,BASE,MODES,BOOL_KEYS,settingsFrom,settingsStore,validEmoji,bounded,readJson,writeJson,
+module.exports = { ROOT,STATE,BASE,MODES,BOOL_KEYS,settingsFrom,settingsPatch,settingsStore,validEmoji,bounded,readJson,writeJson,
   brand:'Kanishka NET', persona:'Kanishka Net-MD', creator:'AmilaKanishka', release:'v2',
   repo:'https://github.com/nadeeshancloud-lang/kanishka-net-v4',
   maxBytes:Math.min(1_950_000_000,bounded(process.env.MAX_MEDIA_MB,1860,4,1860)*1024*1024),
