@@ -118,6 +118,23 @@ async function testMedia(c,arg='video') {
   });
   await c.reply('Upload test sent to this linked account’s own inbox.');
 }
+async function testYouTube(c,arg){
+  const source=media.sourceLink(arg || 'https://youtu.be/jNQXAC9IVRw','youtube');
+  await job(c,async dir=>{
+    const info=await media.inspect(source,dir);
+    if(!info.duration || info.duration>60)throw new UserError('Use a public clip under 60 seconds for this upload diagnostic.');
+    const choices=media.choices(info),cover=await uploader.thumbnail(info);
+    const context={...c,send:c.selfSend};
+    const audio=choices.find(x=>x.kind==='audio' && x.delivery==='audio' && x.rate===128);
+    const video=choices.find(x=>x.kind==='video' && x.estimate<15000000);
+    if(!audio || !video)throw new UserError('This diagnostic needs small audio and video formats.');
+    const result=await media.download(source,audio,dir);
+    for(const delivery of ['audio','document','ptt'])
+      await uploader.upload(context,result,{...audio,delivery},info,dir,cover);
+    const movie=await media.download(source,video,dir);
+    await uploader.upload(context,movie,{...video,delivery:'video'},info,dir,cover);
+  });
+}
 async function probeYouTube(c,full=false){
   const source='https://www.youtube.com/watch?v=jNQXAC9IVRw';
   const rows=[];
@@ -169,7 +186,7 @@ async function spotify(c,arg){
     ui.numbered(['Find public audio on YouTube']).join('\n')+'\n\n'+ui.choiceHint(1)+'\n_Spotify metadata only; downloads use the selected public YouTube result._',true),
     [next=>source(next,info.title,'song')]);
 }
-module.exports={section:'downloads',preview,testMedia,probeYouTube,commands:[
+module.exports={section:'downloads',preview,testMedia,testYouTube,probeYouTube,commands:[
   {...cmd('testmedia','Send an upload test to your own inbox',testMedia,'owner'),section:'settings'},
   {...cmd('checkmedia','Check host media tools',checkMedia,'owner'),section:'settings'},
   cmd('song cong csong play ytmp3 ringtone','Find MP3 audio and sizes',source),

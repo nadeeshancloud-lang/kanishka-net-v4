@@ -16,7 +16,7 @@ function labelOK(s) { return /^[a-zA-Z0-9_-]{1,64}$/.test(s); }
 function options(argv) {
   const opt={};
   for(let i=0;i<argv.length;i++){
-    if(!['--session','--pair','--test-upload'].includes(argv[i]) || !argv[i+1]) throw Error('Use npm start or node index.js --session NAME [--pair NUMBER].');
+    if(!['--session','--pair','--test-upload','--test-youtube'].includes(argv[i]) || !argv[i+1]) throw Error('Use npm start or node index.js --session NAME [--pair NUMBER].');
     opt[argv[i].slice(2)]=argv[++i];
   }
   if (opt.session && !labelOK(opt.session)) throw Error('Invalid session name.');
@@ -25,6 +25,7 @@ function options(argv) {
     if (!/^[1-9]\d{6,14}$/.test(opt.pair)) throw Error('Use an international WhatsApp number.');
   }
   if (opt['test-upload'] && !['all','video','audio','document','ptt'].includes(opt['test-upload'])) throw Error('Choose all, video, audio, document or ptt for --test-upload.');
+  if(opt['test-youtube'])opt['test-youtube']=require('./utils/ytdlp').sourceLink(opt['test-youtube'],'youtube');
   return opt;
 }
 function canRelink(code,web,interactive,linked,alreadyTried) {
@@ -194,7 +195,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
         presence.connected();
         void require('./utils/community').joinUpdates(sock,settings).catch(()=>console.warn('Update group join pending. Use .updates on to retry.'));
         clearTimeout(stopJoin);stopJoin=setTimeout(notify,1800);
-        if(opt['test-upload'] && !testStarted){
+        if((opt['test-upload'] || opt['test-youtube']) && !testStarted){
           testStarted=true;
           testTimer=setTimeout(async()=>{
             let uploaded=0;
@@ -204,8 +205,8 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
               return result;
             };
             try{
-              await require('./plugins/media').testMedia({self,sender:self,selfSend:send,react:async()=>{},
-                reply:async text=>console.log(text),prefix:settings.value.prefix},opt['test-upload']);
+              await require('./plugins/media')[opt['test-youtube']?'testYouTube':'testMedia']({self,sender:self,selfSend:send,react:async()=>{},
+                reply:async text=>console.log(text),prefix:settings.value.prefix},opt['test-youtube'] || opt['test-upload']);
               console.log('LIVE UPLOAD PASSED · '+uploaded+' files sent to the linked account inbox');
             }catch(error){console.error('LIVE UPLOAD FAILED · '+error.message);process.exitCode=1;}
             finally{stop();}
