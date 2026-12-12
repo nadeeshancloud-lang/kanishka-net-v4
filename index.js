@@ -86,7 +86,7 @@ async function makeSocket(wa,state,logger,cache,settings) {
     throw new Error('Unable to resolve the WhatsApp Web version. Check the host connection and retry.');
   }
   return wa.default({version:resolved.version,auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:Boolean(settings?.alwaysOnline),
-    syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,
+    syncFullHistory:false,generateHighQualityLinkPreview:false,
     connectTimeoutMs:30_000,defaultQueryTimeoutMs:60_000,getMessage:async key=>cache?.get(key.id)});
 }
 async function startSession(wa,label,base,opt,logger,hooks={}) {
@@ -120,7 +120,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
     current=sock;
     const presence=initPresence(sock,settings);
     const wire=transport(sock,cache);
-    const router=createRouter(sock,settings,catalog,()=>[label],reminders,wire,{allowConfiguredOwner:!webSession});
+    const router=createRouter(sock,settings,catalog,hooks.sessionLabels || (()=>[label]),reminders,wire,{allowConfiguredOwner:!webSession,linkDevice:hooks.linkDevice});
     const active=()=>current===sock && !stopped;
     const inbox=createInbox(msg=>active() && router.handle(msg,{observed:true}),e=>console.error('Message event:',e.name));
     const report=fn=>(...args)=>{if(active()) Promise.resolve().then(()=>fn(...args)).catch(e=>console.error('Session event:',label,e.name));};
@@ -240,36 +240,41 @@ async function main() {
   fs.mkdirSync(base,{recursive:true,mode:0o700});
   const wa=await import('@whiskeysockets/baileys'), logger=require('pino')({level:'silent'}), stop=[];
   const live=new Map();let pairing;
-  const shutdown=()=>{pairing?.close();for(const fn of live.values())fn();for(const fn of stop)fn();};
+  const max=cfg.bounded(process.env.MAX_SESSIONS,2,1,10);
+  const links=require('./utils/deviceLink').createDeviceLinks({createSession:createLinkedSession});
+  const sharedHooks={linkDevice:links.begin,sessionLabels:()=>[...live.keys()]};
+  async function createLinkedSession({id,method,number,onState,community,creatorReactions}){
+    if(live.size>=max || process.memoryUsage().rss>650*1024*1024)
+      throw new (require('./utils/ui').UserError)('Session capacity reached. MAX_SESSIONS is '+max+'.');
+    const label='web_'+id;let done=false,finish;
+    live.set(label,()=>{done=true;finish?.();});
+    const notify=event=>{onState(event);if(event.status==='closed')live.delete(label);};
+    try{
+      finish=await startSession(wa,label,base,{session:label,pair:method==='pair'?number:undefined,web:true,community,creatorReactions},logger,
+        {...sharedHooks,onState:notify});
+      if(done)finish();
+      return ()=>{done=true;finish();live.delete(label);};
+    }catch(error){live.delete(label);throw error;}
+  }
+  const shutdown=()=>{links.close();pairing?.close();for(const fn of live.values())fn();for(const fn of stop)fn();};
   process.once('SIGTERM',shutdown); process.once('SIGINT',shutdown);
   console.log('Kanishka NET v2 · '+catalog.names.size+' command names');
   try{
     const initial=labels(base,opt);
     for(const label of initial){
-      const hooks={onState:event=>{if(event.status==='closed')live.delete(label);}};
+      const hooks={...sharedHooks,onState:event=>{if(event.status==='closed')live.delete(label);}};
       if(initial.length===1)hooks.relink=async()=>{
         const next=freshLabel();
         console.log('New session · '+next);
-        live.set(next,await startSession(wa,next,base,{session:next,pair:opt.pair,retried:true},logger,{
-          onState:event=>{if(event.status==='closed')live.delete(next);}
+        live.set(next,await startSession(wa,next,base,{...opt,session:next,retried:true},logger,{
+          ...sharedHooks,onState:event=>{if(event.status==='closed')live.delete(next);}
         }));
       };
       live.set(label,await startSession(wa,label,base,opt,logger,hooks));
     }
     if(process.env.PAIRING_ENABLED==='true'){
       const {createPairingServer,listen}=require('./utils/pairing');
-      const max=cfg.bounded(process.env.MAX_SESSIONS,2,1,10);
-      pairing=createPairingServer({max,createSession:async({id,method,number,onState,community,creatorReactions})=>{
-        if(live.size>=max||process.memoryUsage().rss>650*1024*1024)throw Error('Session capacity reached.');
-        const label='web_'+id;let done=false,finish;
-        live.set(label,()=>{done=true;finish?.();});
-        const notify=event=>{onState(event);if(event.status==='closed')live.delete(label);};
-        try{
-          finish=await startSession(wa,label,base,{session:label,pair:method==='pair'?number:undefined,web:true,community,creatorReactions},logger,{onState:notify});
-          if(done)finish();
-          return ()=>{done=true;finish();live.delete(label);};
-        }catch(error){live.delete(label);throw error;}
-      }});
+      pairing=createPairingServer({max,createSession:createLinkedSession});
       await listen(pairing);console.log('Pairing API enabled on configured host and port.');
     }
   }catch(err){shutdown();throw err;}

@@ -82,6 +82,15 @@ async function forward(c,arg){
   }
   await c.reply(panel('✅ FORWARDED',[['Destination',target]]));
 }
+async function pair(c,arg){
+  const request=require('../utils/deviceLink').parsePair(arg);
+  if(request.method==='menu')return c.choose('settings',panel('LINK A DEVICE',[],
+    ui.numbered(['Generate QR','Use phone pairing code']).join('\n')+'\n\n'+ui.choiceHint(2)),
+    [next=>next.invoke('pair','qr'),next=>next.reply('Use '+code(next.prefix+'pair 947XXXXXXXX')+' to generate a phone pairing code.')]);
+  if(!c.linkDevice)throw new UserError('Restart the updated bot process to enable device linking.');
+  await c.linkDevice(c,request);
+  if(c.chat!==c.self)await c.reply('Device linking details are sent to your Message yourself inbox.');
+}
 const system=[
   cmd('menu','Browse command sections',menu),
   cmd('help','Show a command description',async(c,arg)=>{
@@ -136,7 +145,7 @@ const owner=[
   cmd('shedmsg remind','Schedule a reminder in your own inbox',async(c,a)=>{const id=c.reminders.add(a);await c.reply('Reminder scheduled · '+id);},'owner'),
   cmd('reminders','List pending reminders',c=>c.reply(c.reminders.list().join('\n')||'No pending reminders.'),'owner'),
   cmd('cancelreminder','Cancel a reminder',async(c,a)=>{c.reminders.remove(a);await c.reply('Reminder cancelled.');},'owner'),
-  cmd('pair','Show device linking instructions',c=>c.reply('In the host terminal: npm start for QR, or node index.js --session second --pair YOUR_NUMBER. For your website see docs/WEB-QR.md.'),'owner'),
+  cmd('pair','Link another account with a phone code or QR',pair,'owner'),
   cmd('sessions','Show connected sessions',c=>c.reply('Connected · '+c.sessionLabels().join(', ')),'owner'),
   cmd('setjid','Save a group or channel destination',async(c,a)=>{
     if(a!=='off'&&!/^[0-9-]+@(newsletter|g\.us)$/.test(a))throw new UserError('Use a group/channel JID or off.');

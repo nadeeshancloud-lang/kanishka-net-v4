@@ -146,3 +146,14 @@ YouTube may require fresh account verification or a matching client PO token on 
 ## Deleted ordinary messages
 
 Enable .antidelete on before receiving the message. The cache holds up to 300 ordinary messages for one hour, within a 2 MiB metadata limit. Delete recovery sends sender, chat, sent time and deletion time to that linked account's Message yourself inbox. Regular media recovery has a 25 MiB per-file limit. View Once and disappearing messages are excluded. A process restart clears this memory cache.
+
+
+## Link from WhatsApp
+
+The session owner can run `.pair` to choose QR or phone code, `.pair qr` to receive a QR in Message yourself, or `.pair 947XXXXXXXX` to generate a phone pairing code. `.pair cancel` cancels a waiting request. Codes and QR images are delivered to the invoking account's own inbox, including when invoked in a group. The phone owner completes the link in WhatsApp's Linked devices screen.
+
+Chat linking and the website share MAX_SESSIONS and the same server process. MAX_SESSIONS=2 allows the primary account and one additional session. Successful links persist under sessions/web_* and restore on restart. A waiting link expires after three minutes. Setting PAIRING_ENABLED is only necessary for the website API.
+
+## YouTube on a different host
+
+Cookies remain private to the installation where they were imported. After moving from Codespaces to a VPS, import your own YouTube cookie export on that VPS with `node scripts/import-youtube-cookies.js /absolute/path/to/export.txt`. The importer prints the destination. `.checkmedia` shows the actual cookie file path and modification time. `.checkmedia full` verifies a short MP3 and MP4 on that host. Successful yt-dlp cookie refreshes are retained. A revoked account session still needs a new authorized sign-in.

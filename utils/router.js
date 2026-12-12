@@ -72,7 +72,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
        !raw.body.protocolMessage && !raw.body.reactionMessage && (raw.text || Object.keys(raw.body).some(k=>/Message$/.test(k))))
       void sock.sendMessage(who.chat,{react:{key,text:'🤍'}}).catch(()=>{});
     const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,reminders,
-      prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
+      linkDevice:identityOptions?.linkDevice,prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
       send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),sendTo:(chat,payload)=>send(chat,payload),
       reply:body=>send(who.chat,{text:footer(String(body).slice(0,14500))},msg)};
     // Keep reactions ordered while allowing the command to start before WhatsApp acknowledges them.
