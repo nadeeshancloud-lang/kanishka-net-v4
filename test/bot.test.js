@@ -264,14 +264,13 @@ test('all media delivery options use fixed argument arrays and the configured ou
   for(const v of ['--ignore-config','--age-limit','--max-filesize','--audio-format','mp3','--match-filter'])assert.ok(args.includes(v));
 });
 
-test('connected card retries with main banner before text',async t=>{
+test('connected card keeps the main banner on retries',async t=>{
   const send=greetOnce(scratch(t),{value:{prefix:'.',mode:'private'}});
   const files=[];
-  await send(self,[1],async payload=>{
-    files.push(path.basename(payload.image.url));
-    if(files.length===1)throw Error('upload error');
-  });
-  assert.deepEqual(files,['connected.jpg','banner.jpg']);
+  const deliver=async payload=>{files.push(path.basename(payload.image.url));if(files.length===1)throw Error('upload error');};
+  await assert.rejects(send(self,[1],deliver));
+  await send(self,[1],deliver);
+  assert.deepEqual(files,['banner.jpg','banner.jpg']);
 });
 test('titles with colons use search and share results across YouTube commands',async t=>{
   const h=harness();

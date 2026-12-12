@@ -56,7 +56,7 @@ function greetOnce(directory,settings) {
     if(pending)return pending;
     pending=(async()=>{
       const caption=connected(settings.value,catalog.names.size,account);
-      for(const name of ['connected.jpg','banner.jpg']){
+      for(const name of ['banner.jpg']){
         const url=path.join(cfg.ROOT,'assets',name);
         if(!fs.existsSync(url))continue;
         try {
@@ -64,7 +64,7 @@ function greetOnce(directory,settings) {
           delivered=id;
           return 'image';
         }catch(error){
-          if(name==='banner.jpg')throw error;
+          throw error;
         }
       }
       await send({text:caption});

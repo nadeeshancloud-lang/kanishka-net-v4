@@ -2,7 +2,7 @@
 const path=require('node:path');
 const fs=require('node:fs');
 const cfg=require('../config');
-const cards={menu:'banner',connected:'connected',downloads:'downloads',studio:'studio',tools:'tools',education:'tools',groups:'groups',settings:'settings',games:'games'};
+const cards={menu:'banner',connected:'banner',downloads:'downloads',studio:'studio',tools:'tools',education:'tools',groups:'groups',settings:'settings',games:'games'};
 const signature='> *© ᴋᴀɴɪꜱʜᴋᴀ ɴᴇᴛ • ᴘʀᴏ*';
 const appLink='get app: https://www.clip7.online/app';
 const tick=String.fromCharCode(96);
