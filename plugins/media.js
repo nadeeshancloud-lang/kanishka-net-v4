@@ -52,6 +52,25 @@ async function inspectForPreview(c,url) {
   try{return await inspection;}
   finally{inspections.delete(url);}
 }
+async function downloadSelected(c,url,option,info,cover){
+  return job(c,async dir=>{
+    let selected=option,details=info,poster=cover,result;
+    try{result=await media.download(url,selected,dir);}
+    catch(error){
+      if(error.code!=='FORMAT_CHANGED' || !url.startsWith('https://www.youtube.com/'))throw error;
+      previews.take(url);
+      const fresh=await media.inspect(url,dir);
+      const replacement=media.choices(fresh).find(item=>item.kind===option.kind &&
+        (option.kind==='video'?item.height===option.height:item.delivery===option.delivery && item.rate===option.rate));
+      if(!replacement)throw new UserError('The selected quality is no longer available. Open a new media card.','FORMAT_CHANGED');
+      selected={...replacement,delivery:option.delivery,label:option.label};
+      details=shortInfo(fresh);
+      poster=await uploader.thumbnail(fresh);
+      result=await media.download(url,selected,dir);
+    }
+    await uploader.upload(c,result,selected,details,dir,poster);
+  });
+}
 async function preview(c,url,kind) {
   const data=await inspectForPreview(c,url);
   const {info,cover}=data;
@@ -64,10 +83,7 @@ async function preview(c,url,kind) {
   const actions=options.map(option=>async next=>{
     await next.react('⬇️');
     try {
-      await job(next,async dir=>{
-        const result=await media.download(url,option,dir);
-        await uploader.upload(next,result,option,info,dir,cover);
-      });
+      await downloadSelected(next,url,option,info,cover);
     } catch(error) {
       if(['FORMAT_CHANGED','SOURCE_403','SOURCE_UNAVAILABLE','YOUTUBE_AUTH','COOKIES_EXPIRED'].includes(error.code))previews.take(url);
       throw error;
@@ -163,7 +179,7 @@ async function probeYouTube(c,full=false){
 }
 async function checkMedia(c,arg='') {
   if(arg && arg!=='full')throw new UserError('Usage ❯ '+c.prefix+'checkmedia [full]');
-  const binaries=[['yt-dlp',media.exe,'--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
+  const binaries=[['YouTube Node',media.jsRuntime,'--version'],['yt-dlp',media.exe,'--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
   const values=await Promise.all(binaries.map(async ([name,exe,flag])=>{
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
     catch{return [name,'Missing or unavailable'];}
@@ -188,7 +204,7 @@ async function spotify(c,arg){
     ui.numbered(['Find public audio on YouTube']).join('\n')+'\n\n'+ui.choiceHint(1)+'\n_Spotify metadata only; downloads use the selected public YouTube result._',true),
     [next=>source(next,info.title,'song')]);
 }
-module.exports={section:'downloads',preview,testMedia,testYouTube,probeYouTube,commands:[
+module.exports={section:'downloads',downloadSelected,preview,testMedia,testYouTube,probeYouTube,commands:[
   {...cmd('testmedia','Send an upload test to your own inbox',testMedia,'owner'),section:'settings'},
   {...cmd('checkmedia','Check host media tools',checkMedia,'owner'),section:'settings'},
   cmd('song cong csong play ytmp3 ringtone','Find MP3 audio and sizes',source),

@@ -16,7 +16,11 @@ async function main() {
     if(image.format!=='jpeg' || !(image.width>=320 && image.width<=4096) ||
       !(image.height>=120 && image.height<=4096)) throw Error('Invalid banner: '+file);
   }
-  const tools=[[process.env.YT_DLP_BIN || 'yt-dlp','--version'],['ffmpeg','-version'],['ffprobe','-version'],['espeak-ng','--version'],['zbarimg','--version']];
+  const media=require('../utils/ytdlp');
+  const js=spawnSync(media.jsRuntime,['-p','process.versions.node'],{encoding:'utf8',timeout:12000});
+  if(js.status!==0 || Number(js.stdout?.trim().split('.')[0])<22)throw Error('YouTube requires Node 22 or newer. Run bash setup.sh to install the project runtime.');
+  console.log('YouTube JavaScript runtime · Node '+js.stdout.trim());
+  const tools=[[media.exe,'--version'],['ffmpeg','-version'],['ffprobe','-version'],['espeak-ng','--version'],['zbarimg','--version']];
   for(const [exe,flag] of tools) {
     const r=spawnSync(exe,[flag],{encoding:'utf8',timeout:12_000});
     if (r.status!==0) throw Error('Missing or incompatible '+exe);

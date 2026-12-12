@@ -16,8 +16,8 @@ npm ci --omit=dev --no-audit --no-fund
 npm test
 npm run doctor
 if command -v pm2 >/dev/null 2>&1 && pm2 describe kanishka-net-v4 >/dev/null 2>&1; then
-  pm2 restart kanishka-net-v4 --update-env
+  pm2 startOrRestart ecosystem.config.js --update-env
   pm2 save
 else
-  echo "Checks passed. Stop the old foreground process, then run npm start."
+  echo "Checks passed. Stop the old foreground process, then run bash run.sh."
 fi

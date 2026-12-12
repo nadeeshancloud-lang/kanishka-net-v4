@@ -14,6 +14,8 @@ const engines='youtube.*,tiktok.*,vm\\.tiktok,facebook.*,instagram.*,twitter.*,s
 const local=path.join(cfg.ROOT,'.runtime','yt','bin','yt-dlp');
 const configured=process.env.YT_DLP_BIN;
 const exe=configured ? (configured.includes('/')?path.resolve(cfg.ROOT,configured):configured) : fs.existsSync(local)?local:'yt-dlp';
+const bundledNode=path.join(cfg.ROOT,'.runtime','node','bin','node');
+const jsRuntime=fs.existsSync(bundledNode)?bundledNode:process.execPath;
 const matcher='!is_live & duration<=?'+cfg.maxSeconds+' & age_limit<=?13';
 function sourceLink(raw,expected) {
   const input=raw.trim().replace(/^<(\S+)>$/,'$1');
@@ -59,7 +61,7 @@ function cookiesPath(family='youtube') {
 }
 function baseArgs(url,auth={}) {
   const args=['--ignore-config','--no-playlist','--no-warnings','--socket-timeout','20','--retries','2',
-    '--fragment-retries','2','--age-limit','13','--js-runtimes','node:'+process.execPath,'--use-extractors',engines];
+    '--fragment-retries','2','--age-limit','13','--js-runtimes','node:'+jsRuntime,'--use-extractors',engines];
   const youtube=!url || new URL(url).hostname==='www.youtube.com';
   const host=url?new URL(url).hostname:'www.youtube.com';
   const family=Object.keys(sources).find(key=>sources[key].some(domain=>host===domain||host.endsWith('.'+domain)))||'youtube';
@@ -170,4 +172,4 @@ async function download(url,choice,dir) {
   if(!stat?.size || stat.size>cfg.maxBytes)throw new UserError('The resulting file exceeds '+size(cfg.maxBytes)+'. Try a smaller format.');
   return {file,bytes:stat.size,ext};
 }
-module.exports={exe,cookiesSummary,sources,sourceLink,resolvePost,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};
+module.exports={exe,jsRuntime,cookiesSummary,sources,sourceLink,resolvePost,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};
