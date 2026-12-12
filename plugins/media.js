@@ -168,7 +168,9 @@ async function checkMedia(c,arg='') {
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
     catch{return [name,'Missing or unavailable'];}
   }));
-  values.push(['Bot',cfg.release],['Cookies',media.cookiesSummary(media.cookiesPath())],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
+  values.push(['Bot',cfg.release],['Cookies file',media.cookiesPath() || 'No file on this host'],
+    ['Cookies updated',media.cookiesPath()?new Date((await fs.stat(media.cookiesPath())).mtimeMs).toISOString():'Never'],
+    ['Cookies',media.cookiesSummary(media.cookiesPath())],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
     ['Upload limit',size(cfg.maxBytes)],['Active media jobs',String(require('../utils/jobs').queue.active)]);
   values.push(...await probeYouTube(c,arg==='full'));
   const hint=arg==='full'?'Use '+c.prefix+'testmedia all to check WhatsApp uploads.':'Use '+c.prefix+'checkmedia full to download and verify a short MP3 and MP4 on the host.';

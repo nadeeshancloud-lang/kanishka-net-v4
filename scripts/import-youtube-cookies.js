@@ -17,6 +17,6 @@ async function main(){
     await fs.writeFile(temp,checked.text,{mode:0o600,flag:'wx'});
     await fs.rename(temp,target);
   }finally{await fs.rm(temp,{force:true});}
-  console.log('YouTube cookies installed privately. '+cookiesSummary(target)+'.');
+  console.log('YouTube cookies installed privately at '+target+'. '+cookiesSummary(target)+'.');
 }
 main().catch(error=>{console.error(error.message);process.exitCode=1;});

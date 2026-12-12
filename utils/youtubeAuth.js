@@ -1,5 +1,7 @@
 'use strict';
 const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
 const {UserError}=require('./ui');
 function validateCookies(file,now=Date.now()){
   const stat=fs.statSync(file);
@@ -34,12 +36,35 @@ function cookiesSummary(file){
     return authenticated?'YouTube sign-in cookies present':'Public cookies only';
   }catch(error){return error.code==='COOKIES_FORMAT'?'Invalid Netscape file':'Cookies file unreadable';}
 }
+function retainSession(source,working,original){
+  // Only persist a successful job's refreshed session when its source is unchanged.
+  let lock,temp,fd;
+  try{
+    const fresh=validateCookies(working);
+    const prior=validateCookies(source);
+    if(!fresh.usable || (prior.authenticated && !fresh.authenticated))return;
+    if(fresh.text===prior.text)return;
+    lock=source+'.refresh.lock';
+    fd=fs.openSync(lock,'wx',0o600);
+    if(fs.readFileSync(source,'utf8')!==original)return;
+    temp=source+'.'+crypto.randomUUID()+'.tmp';
+    fs.writeFileSync(temp,fresh.text,{mode:0o600,flag:'wx'});
+    if(fs.readFileSync(source,'utf8')!==original)return;
+    fs.renameSync(temp,source);
+  }catch{
+    // Cookie persistence must not discard an otherwise successful download.
+  }finally{
+    if(temp)try{fs.unlinkSync(temp);}catch{}
+    if(fd!==undefined){fs.closeSync(fd);try{fs.unlinkSync(lock);}catch{}}
+  }
+}
 async function withYouTubeAuth(url,dir,operation,cookieFile){
   const youtube=!url || new URL(url).hostname==='www.youtube.com';
   if(!youtube)return operation({});
-  let options={cookies:false};
+  let options={cookies:false},original;
   if(cookieFile){
     try{
+      original=fs.readFileSync(cookieFile,'utf8');
       const checked=validateCookies(cookieFile);
       if(checked.usable){
         const destination=require('node:path').join(dir,'youtube-session-cookies.txt');
@@ -50,11 +75,15 @@ async function withYouTubeAuth(url,dir,operation,cookieFile){
       if(!['COOKIES_FORMAT','ENOENT','EACCES'].includes(error.code))throw error;
     }
   }
-  try{return await operation(options);}
+  try{
+    const result=await operation(options);
+    if(options.cookieFile)retainSession(cookieFile,options.cookieFile,original);
+    return result;
+  }
   catch(error){
     if(options.cookies===false || !['YOUTUBE_AUTH','SOURCE_403','SOURCE_LOGIN','FORMAT_CHANGED','COOKIES_FORMAT','COOKIES_EXPIRED'].includes(error.code))throw error;
     // A public request can succeed when an exported account session has expired.
     return operation({cookies:false});
   }
 }
-module.exports={validateCookies,cookiesSummary,withYouTubeAuth};
+module.exports={retainSession,validateCookies,cookiesSummary,withYouTubeAuth};
