@@ -22,7 +22,7 @@ function failure(stderr) {
   if(/cookies.*(?:expired|invalid)|failed to load cookies|does not look like a Netscape/i.test(stderr))
     return new UserError('The YouTube cookies file is expired or invalid. Replace it privately on the host.','COOKIES_EXPIRED');
   if(/confirm.*not a bot|sign in to confirm|\[youtube[^\]]*\].*(login_required|cookies.*needed)/i.test(stderr))
-    return new UserError('YouTube requires host verification. Use .checkmedia, then import fresh signed-in YouTube cookies privately with node scripts/import-youtube-cookies.js FILE to update data/cookies.txt. Some hosts also require a YouTube PO token.','YOUTUBE_AUTH');
+    return new UserError('YouTube declined playback on this host. Owner: check data/cookies.txt with .checkmedia.','YOUTUBE_AUTH');
   if(/unsupported url/i.test(stderr))return new UserError('This link has no supported video extractor. Try the original public video or Reel link.','UNSUPPORTED_LINK');
   if(/\[(?:vm\.)?tiktok[^\]]*\].*unexpected response from webpage/i.test(stderr))
     return new UserError('TikTok did not return playable media for this link. Try an original public video that plays while signed out.','TIKTOK_RESPONSE');

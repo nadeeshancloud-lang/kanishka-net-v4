@@ -12,6 +12,21 @@ const fs=require('node:fs/promises');
 const families={tt:'tiktok',tiktok:'tiktok',fb:'facebook',facebook:'facebook',in:'instagram',ig:'instagram',insta:'instagram',twitter:'twitter',x:'twitter',soundcloud:'soundcloud',pin:'pinterest',pinterest:'pinterest',threads:'threads'};
 const previews=new TimedMap(60,3*60_000);
 const inspections=new Map();
+const searches=new TimedMap(40,90_000);
+const pendingSearches=new Map();
+async function searchTitle(c,query){
+  const key=query.trim().replace(/\s+/g,' ').toLowerCase();
+  const cached=searches.get(key);
+  if(cached)return cached;
+  if(pendingSearches.has(key))return pendingSearches.get(key);
+  const request=lookup(c,dir=>media.search(query,dir));
+  pendingSearches.set(key,request);
+  try{
+    const rows=await request;
+    if(rows.length)searches.set(key,rows);
+    return rows;
+  }finally{pendingSearches.delete(key);}
+}
 function shortInfo(info) {
   return {title:info.title,uploader:info.uploader || info.channel,duration:info.duration,webpage_url:info.webpage_url,
     thumbnail:info.thumbnail || info.thumbnails?.at(-1)?.url,view_count:info.view_count,description:String(info.description || '').slice(0,500),verification:info.verification};
@@ -54,7 +69,7 @@ async function preview(c,url,kind) {
         await uploader.upload(next,result,option,info,dir,cover);
       });
     } catch(error) {
-      if(['FORMAT_CHANGED','SOURCE_403','SOURCE_UNAVAILABLE'].includes(error.code))previews.take(url);
+      if(['FORMAT_CHANGED','SOURCE_403','SOURCE_UNAVAILABLE','YOUTUBE_AUTH','COOKIES_EXPIRED'].includes(error.code))previews.take(url);
       throw error;
     }
   });
@@ -75,12 +90,12 @@ async function preview(c,url,kind) {
 async function source(c,arg,name) {
   const family=families[name],kind=['song','cong','csong','play','ytmp3','ringtone'].includes(name)?'audio':['video','yt','ytmp4'].includes(name)?'video':undefined;
   if(!arg)throw new UserError('Usage ❯ '+c.prefix+name+(family?' <public post link>':' <title or HTTPS link>'));
-  if(/^<?(?:[a-z][a-z\d+.-]*:|[\w.-]+\.[a-z]{2,}\/)/i.test(arg)) {
+  if(/^<?(?:[a-z][a-z\d+.-]*:\/\/|[\w.-]+\.[a-z]{2,}\/)/i.test(arg)) {
     const url=media.sourceLink(arg,family);
     return preview(c,await media.resolvePost(url),kind);
   }
   if(family)throw new UserError('Paste the public '+family+' post link after '+c.prefix+name+'.');
-  const rows=await lookup(c,dir=>media.search(arg,dir));
+  const rows=await searchTitle(c,arg);
   if(!rows.length)throw new UserError('No matching public media found.');
   await c.choose('downloads',ui.panel('SEARCH RESULTS',ui.numbered(rows.map(r=>r.title+' · '+ui.time(r.duration))),
     ui.choiceHint(rows.length),true),rows.map(r=>next=>preview(next,r.url,kind)));
@@ -104,7 +119,7 @@ async function testMedia(c,arg='video') {
   await c.reply('Upload test sent to this linked account’s own inbox.');
 }
 async function checkMedia(c) {
-  const binaries=[['yt-dlp',process.env.YT_DLP_BIN || 'yt-dlp','--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
+  const binaries=[['yt-dlp',media.exe,'--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
   const values=await Promise.all(binaries.map(async ([name,exe,flag])=>{
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
     catch{return [name,'Missing or unavailable'];}

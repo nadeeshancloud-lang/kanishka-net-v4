@@ -7,7 +7,7 @@ if (fs.existsSync(path.join(__dirname,'.env'))) process.loadEnvFile(path.join(__
 const cfg = require('./config');
 const {registry,createRouter,createInbox} = require('./utils/router');
 const {jid} = require('./utils/messages');
-const {card,connected} = require('./utils/ui');
+const {connected} = require('./utils/ui');
 const {transport,messageId}=require('./utils/transport');
 const group = require('./plugins/group');
 const {initPresence,stopPresenceTimers}=require('./utils/presenceEngine');
@@ -48,17 +48,30 @@ async function lockDirectory(directory) {
   return ()=>server.close();
 }
 function greetOnce(directory,settings) {
-  const file=path.join(directory,'welcome.json');
-  let pending;
+  // Each process start announces once. Reconnects reuse the same in-flight send.
+  let delivered,pending;
   return async (account,identityBytes,send)=>{
     const id=crypto.createHash('sha256').update(account).update(Buffer.from(identityBytes || [])).digest('hex');
-    if (cfg.readJson(file,{}).id===id && cfg.readJson(file,{}).revision===3) return;
-    if (pending) return pending;
+    if(delivered===id)return;
+    if(pending)return pending;
     pending=(async()=>{
-      await card(send,true,'connected',connected(settings.value,catalog.names.size,account));
-      cfg.writeJson(file,{id,revision:3});
+      const caption=connected(settings.value,catalog.names.size,account);
+      for(const name of ['connected.jpg','banner.jpg']){
+        const url=path.join(cfg.ROOT,'assets',name);
+        if(!fs.existsSync(url))continue;
+        try {
+          await send({image:{url},caption});
+          delivered=id;
+          return 'image';
+        }catch(error){
+          if(name==='banner.jpg')throw error;
+        }
+      }
+      await send({text:caption});
+      delivered=id;
+      return 'text';
     })();
-    try { await pending; } finally { pending=undefined; }
+    try{return await pending;}finally{pending=undefined;}
   };
 }
 function reconnectDelay(attempt,random=Math.random) {
@@ -111,27 +124,36 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
     const inbox=createInbox(msg=>active() && router.handle(msg,{observed:true}),e=>console.error('Message event:',e.name));
     const report=fn=>(...args)=>{if(active()) Promise.resolve().then(()=>fn(...args)).catch(e=>console.error('Session event:',label,e.name));};
     sock.ev.on('creds.update',report(saveCreds));
-    let codeAsked=false, announced=false, welcomeAttempts=0;
+    let codeAsked=false, announced=false, opened=false, welcomeAttempts=0;
     const notify=async()=>{
-      if(!active())return;
+      if(!active() || !opened)return;
       const self=jid(sock.user?.id || state.creds.me?.id);
-      if(!self)return;
-      try { await greet(self,state.creds.signedIdentityKey?.public,payload=>wire.send(self,payload,{messageId:welcomeId})); }
+      try {
+        if(!self)throw Error('Account not ready');
+        const kind=await greet(self,state.creds.signedIdentityKey?.public,payload=>wire.send(self,payload,{messageId:welcomeId,mediaUploadTimeoutMs:25000}));
+        if(kind)console.log('Connected card sent · '+kind+' · '+label);
+      }
       catch(error){
         console.error('Connected card pending:',label,error.code || error.output?.statusCode || error.name);
-        if(active() && ++welcomeAttempts<6)stopJoin=setTimeout(notify,Math.min(30000,welcomeAttempts*4000));
+        if(!active())return;
+        clearTimeout(stopJoin);
+        if(++welcomeAttempts<4)stopJoin=setTimeout(notify,welcomeAttempts*3000);
+        else if(self)await wire.send(self,{text:connected(settings.value,catalog.names.size,self)},{messageId:welcomeId})
+          .then(()=>console.log('Connected card sent · text fallback · '+label),()=>console.warn('Connected message failed · '+label));
       }
     };
     sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr,receivedPendingNotifications})=>{
-      if(receivedPendingNotifications && sock.user){clearTimeout(stopJoin);stopJoin=setTimeout(notify,1200);}
+      if(receivedPendingNotifications && opened && sock.user){clearTimeout(stopJoin);stopJoin=setTimeout(notify,1200);}
       if(connection==='close') {
         presence.stop();
         current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);clearInterval(presenceTimer);
         hooks.onState?.({status:'reconnecting'});
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
-        if(!stopped && hooks.relink && canRelink(code,webSession,process.stdout.isTTY && process.stdin.isTTY,linked,opt.retried)){
+        if(Number(code)===401 && linked){
           try { fs.writeFileSync(path.join(directory,'.logged-out'),'401'); }
           catch { console.warn('Could not mark logged-out session.'); }
+        }
+        if(!stopped && hooks.relink && canRelink(code,webSession,process.stdout.isTTY && process.stdin.isTTY,linked,opt.retried)){
           stop();
           console.log('WhatsApp logged out (401). Starting a fresh link in this terminal.');
           await hooks.relink();
@@ -162,6 +184,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
         announced=true; console.log('First pairing needs a private interactive terminal. Run npm start in Codespaces, or docker compose run --rm bot on the VPS.');
       }
       if(connection==='open') {
+        opened=true;
         attempt=0;
         const self=jid(sock.user?.id);
         const deliver=()=>reminders.deliver((p,o)=>wire.send(self,p,o)).catch(()=>console.error('Reminder delivery pending.'));
@@ -170,7 +193,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
         hooks.onState?.({status:'connected'});
         presence.connected();
         void require('./utils/community').joinUpdates(sock,settings).catch(()=>console.warn('Update group join pending. Use .updates on to retry.'));
-        clearTimeout(stopJoin);stopJoin=setTimeout(notify,4000);
+        clearTimeout(stopJoin);stopJoin=setTimeout(notify,1800);
         if(opt['test-upload'] && !testStarted){
           testStarted=true;
           testTimer=setTimeout(async()=>{

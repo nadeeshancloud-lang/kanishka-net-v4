@@ -73,12 +73,14 @@ test('old settings migrate and owner changes persist to the session',t=>{
   const dir=scratch(t),store=settingsStore(dir);store.update({prefix:'!',statusEmoji:'👍'});assert.equal(settingsStore(dir).value.prefix,'!');
   assert.equal(settingsFrom({prefix:'$$'}).prefix,'.');
 });
-test('connection notification goes to self once per pairing and survives restart',async t=>{
+test('connection banner goes to self once per boot, including after a restart',async t=>{
   const dir=scratch(t),s={value:settingsFrom({})},events=[];
   const send=async payload=>events.push({chat:self,payload});
   const greet=greetOnce(dir,s);await Promise.all([greet(self,[1],send),greet(self,[1],send)]);
-  await greetOnce(dir,s)(self,[1],send);assert.equal(events.length,1);assert.match(events[0].payload.caption,/Kanishka MD connected/);
-  await greet(self,[2],send);assert.equal(events.length,2);
+  await greet(self,[1],send);assert.equal(events.length,1);
+  assert.match(events[0].payload.image.url,/connected\.jpg$/);
+  await greetOnce(dir,s)(self,[1],send);assert.equal(events.length,2);assert.match(events[0].payload.caption,/Kanishka MD connected/);
+  await greet(self,[2],send);assert.equal(events.length,3);
 });
 test('failed connected message is eligible for retry',async t=>{
   const f=greetOnce(scratch(t),{value:{banners:false,prefix:'.'}});await assert.rejects(f(self,[1],async()=>{throw Error();}));
@@ -260,4 +262,24 @@ test('image commands report a missing provider key without sending media',async(
 test('all media delivery options use fixed argument arrays and the configured output limits',()=>{
   const args=media.downloadArgs({kind:'audio',format:'140',rate:128},'sandbox');
   for(const v of ['--ignore-config','--age-limit','--max-filesize','--audio-format','mp3','--match-filter'])assert.ok(args.includes(v));
+});
+
+test('connected card retries with main banner before text',async t=>{
+  const send=greetOnce(scratch(t),{value:{prefix:'.',mode:'private'}});
+  const files=[];
+  await send(self,[1],async payload=>{
+    files.push(path.basename(payload.image.url));
+    if(files.length===1)throw Error('upload error');
+  });
+  assert.deepEqual(files,['connected.jpg','banner.jpg']);
+});
+test('titles with colons use search and share results across YouTube commands',async t=>{
+  const h=harness();
+  const search=t.mock.method(media,'search',async()=>[{title:'Ocean',duration:30,url:'https://www.youtube.com/watch?v=abCDef12345'}]);
+  for(const name of ['song','yt','video'])await h.run(msg(alice,'.'+name+' Ocean: waves'));
+  assert.equal(search.mock.callCount(),1);
+  assert.equal(search.mock.calls[0].arguments[0],'Ocean: waves');
+});
+test('verification-only metadata never creates download actions',()=>{
+  assert.deepEqual(media.choices({verification:'unavailable',formats:[]}),[]);
 });
