@@ -27,7 +27,7 @@ test('server-generated phone code goes to self and linked sessions remain runnin
  assert.match(h.events[0].text,/ABCD-1234/);
  request.onState({status:'connected'});await row.tail;
  assert.equal(h.service.pending.size,0);assert.equal(h.stopped,0);
- assert.match(h.events.at(-1).text,/DEVICE LINKED/);
+ assert.match(h.events.at(-1).text,/Connected successfully/);
 });
 test('QR payload is rendered and cancellation releases the unlinked socket',async t=>{
  const h=harness({renderQR:async value=>Buffer.from('rendered '+value)});t.after(()=>h.service.close());
@@ -72,5 +72,12 @@ test('link timeout stops an unused session and reports the expiry',async()=>{
  await h.service.begin(h.ctx,parsePair('qr'));
  await new Promise(resolve=>setTimeout(resolve,30));
  assert.equal(h.stopped,1);assert.equal(h.service.pending.size,0);
- assert.match(h.events[0].text,/EXPIRED/);
+ assert.match(h.events[0].text,/Run \.pair again/);
+});
+
+test('a full server releases the pending request and keeps its capacity error',async()=>{
+ const {UserError}=require('../utils/ui');
+ const h=harness({createSession:async()=>{throw new UserError('Session capacity reached.');}});
+ await assert.rejects(h.service.begin(h.ctx,parsePair('qr')),/capacity/);
+ assert.equal(h.service.pending.size,0);
 });
