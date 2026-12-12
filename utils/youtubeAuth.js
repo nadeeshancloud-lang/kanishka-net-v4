@@ -45,7 +45,12 @@ function retainSession(source,working,original){
     if(!fresh.usable || (prior.authenticated && !fresh.authenticated))return;
     if(fresh.text===prior.text)return;
     lock=source+'.refresh.lock';
-    fd=fs.openSync(lock,'wx',0o600);
+    try{fd=fs.openSync(lock,'wx',0o600);}
+    catch(error){
+      if(error.code!=='EEXIST' || Date.now()-fs.statSync(lock).mtimeMs<120000)throw error;
+      fs.unlinkSync(lock);
+      fd=fs.openSync(lock,'wx',0o600);
+    }
     if(fs.readFileSync(source,'utf8')!==original)return;
     temp=source+'.'+crypto.randomUUID()+'.tmp';
     fs.writeFileSync(temp,fresh.text,{mode:0o600,flag:'wx'});
@@ -67,7 +72,7 @@ async function withYouTubeAuth(url,dir,operation,cookieFile){
       original=fs.readFileSync(cookieFile,'utf8');
       const checked=validateCookies(cookieFile);
       if(checked.usable){
-        const destination=require('node:path').join(dir,'youtube-session-cookies.txt');
+        const destination=path.join(dir,'youtube-session-cookies.txt');
         await fs.promises.writeFile(destination,checked.text,{mode:0o600});
         options={cookieFile:destination};
       }

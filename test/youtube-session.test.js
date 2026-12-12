@@ -32,3 +32,12 @@ test('persistence contention does not break a successful download',async t=>{
  assert.equal(fs.readFileSync(file,'utf8'),jar('original'));
  assert.equal(fs.readFileSync(file+'.refresh.lock','utf8'),'busy');
 });
+
+test('an abandoned refresh lock can recover after a process interruption',async t=>{
+ const {dir,file}=files(t),lock=file+'.refresh.lock';
+ fs.writeFileSync(lock,'old');
+ const before=new Date(Date.now()-300000);fs.utimesSync(lock,before,before);
+ await withYouTubeAuth(url,dir,async auth=>{fs.writeFileSync(auth.cookieFile,jar('new-session'));},file);
+ assert.equal(fs.readFileSync(file,'utf8'),jar('new-session'));
+ assert.equal(fs.existsSync(lock),false);
+});
