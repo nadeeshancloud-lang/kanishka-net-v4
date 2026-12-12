@@ -283,3 +283,20 @@ test('titles with colons use search and share results across YouTube commands',a
 test('verification-only metadata never creates download actions',()=>{
   assert.deepEqual(media.choices({verification:'unavailable',formats:[]}),[]);
 });
+
+test('live check distinguishes rejected playback from a cookie file and removes the job',async t=>{
+  let temp;
+  t.mock.method(media,'inspect',async(url,dir)=>{temp=dir;throw new UserError('sensitive upstream output','YOUTUBE_AUTH');});
+  const result=await require('../plugins/media').probeYouTube({self,sender:self},true);
+  assert.deepEqual(result,[['YouTube formats','Host verification required']]);
+  assert.equal(fs.existsSync(temp),false);
+});
+test('cookie importer only retains current, nonempty YouTube rows',t=>{
+  const file=path.join(scratch(t),'cookies.txt');
+  const rows=['# Netscape HTTP Cookie File','#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tcurrent',
+    '.example.org\tTRUE\t/\tTRUE\t0\tSID\tother','.youtube.com\tTRUE\t/\tTRUE\t1\tSID\texpired','.youtube.com\tTRUE\t/\tTRUE\t0\tSID\t'];
+  fs.writeFileSync(file,rows.join('\n'));
+  const checked=require('../utils/youtubeAuth').validateCookies(file);
+  assert.ok(checked.authenticated);
+  assert.equal(checked.text,rows.slice(0,2).join('\n')+'\n');
+});

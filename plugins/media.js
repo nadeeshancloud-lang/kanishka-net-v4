@@ -118,7 +118,34 @@ async function testMedia(c,arg='video') {
   });
   await c.reply('Upload test sent to this linked account’s own inbox.');
 }
-async function checkMedia(c) {
+async function probeYouTube(c,full=false){
+  const source='https://www.youtube.com/watch?v=jNQXAC9IVRw';
+  const rows=[];
+  let choices;
+  const issue=error=>['YOUTUBE_AUTH','SOURCE_LOGIN','SOURCE_403','COOKIES_EXPIRED'].includes(error.code)
+    ?'Host verification required':error.code || 'Check failed';
+  try{
+    choices=await lookup(c,async dir=>media.choices(await media.inspect(source,dir)));
+    rows.push(['YouTube formats',choices.length?choices.length+' available':'None available']);
+  }catch(error){return [['YouTube formats',issue(error)]];}
+  if(full)for(const kind of ['audio','video']){
+    const label=kind==='audio'?'MP3 test':'MP4 test';
+    const option=choices.find(item=>item.kind===kind && item.estimate<15000000);
+    if(!option){rows.push([label,'No small format']);continue;}
+    try{
+      const bytes=await job(c,async dir=>{
+        const result=await media.download(source,option,dir);
+        const codecs=await run('ffprobe',['-v','error','-show_entries','stream=codec_type','-of','csv=p=0',result.file]);
+        if(!codecs.includes(kind))throw new UserError('Missing stream','MISSING_STREAM');
+        return result.bytes;
+      });
+      rows.push([label,'OK · '+size(bytes)]);
+    }catch(error){rows.push([label,issue(error)]);}
+  }
+  return rows;
+}
+async function checkMedia(c,arg='') {
+  if(arg && arg!=='full')throw new UserError('Usage ❯ '+c.prefix+'checkmedia [full]');
   const binaries=[['yt-dlp',media.exe,'--version'],['FFmpeg','ffmpeg','-version'],['FFprobe','ffprobe','-version']];
   const values=await Promise.all(binaries.map(async ([name,exe,flag])=>{
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
@@ -126,7 +153,9 @@ async function checkMedia(c) {
   }));
   values.push(['Bot',cfg.release],['Cookies',media.cookiesSummary(media.cookiesPath())],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
     ['Upload limit',size(cfg.maxBytes)],['Active media jobs',String(require('../utils/jobs').queue.active)]);
-  await c.card('settings',ui.panel('MEDIA DIAGNOSTICS',values,'Use '+c.prefix+'testmedia all to check uploads independently of YouTube.'));
+  values.push(...await probeYouTube(c,arg==='full'));
+  const hint=arg==='full'?'Use '+c.prefix+'testmedia all to check WhatsApp uploads.':'Use '+c.prefix+'checkmedia full to download and verify a short MP3 and MP4 on the host.';
+  await c.card('settings',ui.panel('MEDIA DIAGNOSTICS',values,hint));
 }
 async function spotify(c,arg){
   if(!arg||arg.length>180)throw new UserError('Usage ❯ '+c.prefix+'spoty <song name or public Spotify track URL>');
@@ -140,7 +169,7 @@ async function spotify(c,arg){
     ui.numbered(['Find public audio on YouTube']).join('\n')+'\n\n'+ui.choiceHint(1)+'\n_Spotify metadata only; downloads use the selected public YouTube result._',true),
     [next=>source(next,info.title,'song')]);
 }
-module.exports={section:'downloads',preview,testMedia,commands:[
+module.exports={section:'downloads',preview,testMedia,probeYouTube,commands:[
   {...cmd('testmedia','Send an upload test to your own inbox',testMedia,'owner'),section:'settings'},
   {...cmd('checkmedia','Check host media tools',checkMedia,'owner'),section:'settings'},
   cmd('song cong csong play ytmp3 ringtone','Find MP3 audio and sizes',source),

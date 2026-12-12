@@ -7,8 +7,10 @@ function validateCookies(file,now=Date.now()){
   const text=fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'');
   if(!/^# (?:Netscape HTTP Cookie File|HTTP Cookie File)/.test(text))
     throw new UserError('The host cookies file must be in Netscape format.','COOKIES_FORMAT');
+  const rows=['# Netscape HTTP Cookie File'];
   let usable=0,expired=0,authenticated=false;
   for(let line of text.split(/\r?\n/)){
+    const raw=line;
     line=line.replace(/^#HttpOnly_/,'');
     if(!line || line.startsWith('#'))continue;
     const fields=line.split('\t');
@@ -17,10 +19,12 @@ function validateCookies(file,now=Date.now()){
     if(!/(^|\.)youtube\.com$/i.test(domain))continue;
     if(!/^\d+$/.test(expiry))throw new UserError('The cookies file contains an invalid expiry.','COOKIES_FORMAT');
     if(Number(expiry)>0 && Number(expiry)*1000<=now){expired++;continue;}
+    if(!fields[6])continue;
+    rows.push(raw);
     usable++;
     if(/^(?:SID|SAPISID|__Secure-(?:1P|3P)SID)$/.test(name))authenticated=true;
   }
-  return {usable,expired,authenticated,text};
+  return {usable,expired,authenticated,text:rows.join('\n')+'\n'};
 }
 function cookiesSummary(file){
   if(!file)return 'Not configured';
