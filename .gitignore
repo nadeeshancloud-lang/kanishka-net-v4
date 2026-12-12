@@ -11,3 +11,5 @@ qr.png
 data/cookies.txt
 data/*.tmp
 data/*-cookies.txt
+
+data/*cookies*.txt

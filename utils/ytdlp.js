@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const cfg=require('../config');
 const {run,diskCheck}=require('./jobs');
+const {withYouTubeAuth,cookiesSummary}=require('./youtubeAuth');
 const {size,time,UserError,json,panel,numbered,fileTypes,choiceHint,box,bold}=require('./ui');
 const sources={
   youtube:['youtube.com','youtu.be','youtube-nocookie.com'],tiktok:['tiktok.com'],facebook:['facebook.com','fb.watch'],
@@ -54,13 +55,13 @@ function cookiesPath(family='youtube') {
   const candidates=(family==='youtube'?[process.env.YT_DLP_COOKIES,path.join(cfg.STATE,'data','cookies.txt'),path.join(cfg.ROOT,'data','cookies.txt')]:[process.env[family.toUpperCase()+'_COOKIES'],path.join(cfg.STATE,'data',family+'-cookies.txt')]).filter(Boolean);
   return candidates.find(file=>{try{return fs.statSync(file).isFile();}catch{return false;}});
 }
-function baseArgs(url) {
+function baseArgs(url,auth={}) {
   const args=['--ignore-config','--no-cache-dir','--no-playlist','--no-warnings','--socket-timeout','20','--retries','2',
     '--fragment-retries','2','--age-limit','13','--js-runtimes','node','--use-extractors',engines];
   const youtube=!url || new URL(url).hostname==='www.youtube.com';
   const host=url?new URL(url).hostname:'www.youtube.com';
   const family=Object.keys(sources).find(key=>sources[key].some(domain=>host===domain||host.endsWith('.'+domain)))||'youtube';
-  const cookies=cookiesPath(family);
+  const cookies=auth.cookies===false?undefined:auth.cookieFile||cookiesPath(family);
   if(cookies) {
     const fd=fs.openSync(cookies,'r'),head=Buffer.alloc(128);
     try{fs.readSync(fd,head,0,128,0);}finally{fs.closeSync(fd);}
@@ -78,7 +79,7 @@ function eligible(info) {
 async function inspect(url,dir) {
   const source=sourceLink(url);
   try {
-    const out=await run(exe,[...baseArgs(source),'--match-filter',matcher,'--skip-download','--dump-single-json','--',source],{cwd:dir,timeout:60_000,output:14*1024*1024});
+    const out=await withYouTubeAuth(source,dir,auth=>run(exe,[...baseArgs(source,auth),'--match-filter',matcher,'--skip-download','--dump-single-json','--',source],{cwd:dir,timeout:60_000,output:14*1024*1024}),cookiesPath());
     let info;try{info=JSON.parse(out);}catch{throw new UserError('No media matched this request.');}
     if(!eligible(info))throw new UserError('This item is outside the supported age, duration or live-stream limits.');
     if(!info.formats?.length)throw new UserError('The source has no available media formats.');
@@ -95,7 +96,7 @@ async function inspect(url,dir) {
 }
 async function search(query,dir) {
   if(!query.trim() || query.length>180)throw new UserError('Use a short title or paste a public media link.');
-  const out=await run(exe,[...baseArgs(),'--flat-playlist','--playlist-end','5','--dump-single-json','--','ytsearch5:'+query],{cwd:dir,timeout:65_000});
+  const out=await withYouTubeAuth(undefined,dir,auth=>run(exe,[...baseArgs(undefined,auth),'--flat-playlist','--playlist-end','5','--dump-single-json','--','ytsearch5:'+query],{cwd:dir,timeout:65_000}),cookiesPath());
   let entries;try{entries=JSON.parse(out).entries || [];}catch{entries=[];}
   return entries.filter(v=>eligible(v) && /^[\w-]{11}$/.test(v.id)).map(v=>({title:String(v.title || 'Untitled').slice(0,140),duration:v.duration,
     thumbnail:v.thumbnails?.at(-1)?.url,url:'https://www.youtube.com/watch?v='+v.id}));
@@ -152,8 +153,8 @@ function details(info,items,title='MEDIA INFO',extra=[]) {
   if(info.verification)tail+='\n\n*Host verification required*\n'+info.verification;
   return panel(title,rows,tail,true);
 }
-function downloadArgs(choice,dir,url) {
-  const args=[...baseArgs(url),'--match-filter',matcher,'--max-filesize',String(cfg.maxBytes),'--no-progress','--concurrent-fragments','2',
+function downloadArgs(choice,dir,url,auth) {
+  const args=[...baseArgs(url,auth),'--match-filter',matcher,'--max-filesize',String(cfg.maxBytes),'--no-progress','--concurrent-fragments','2',
     '--postprocessor-args','ffmpeg:-threads 1','-f',choice.format,'-o',path.join(dir,'media.%(ext)s')];
   if(choice.kind==='audio')args.push('-x','--audio-format','mp3','--audio-quality',(choice.delivery==='ptt'?128:choice.rate)+'K');
   else args.push('--merge-output-format','mp4','--remux-video','mp4');
@@ -163,10 +164,10 @@ async function download(url,choice,dir) {
   if(choice.format?.startsWith('tikwm-'))return require('./social').download(sourceLink(url,'tiktok'),choice,dir);
   await diskCheck(dir,Math.max(choice.estimate || 0,choice.sourceBytes || 0));
   const source=sourceLink(url);
-  await run(exe,[...downloadArgs(choice,dir,source),'--',source],{cwd:dir,timeout:30*60_000,output:512*1024});
+  await withYouTubeAuth(source,dir,auth=>run(exe,[...downloadArgs(choice,dir,source,auth),'--',source],{cwd:dir,timeout:30*60_000,output:512*1024}),cookiesPath());
   const ext=choice.kind==='audio'?'mp3':'mp4',file=path.join(dir,'media.'+ext);
   const stat=await fs.promises.stat(file).catch(()=>null);
   if(!stat?.size || stat.size>cfg.maxBytes)throw new UserError('The resulting file exceeds '+size(cfg.maxBytes)+'. Try a smaller format.');
   return {file,bytes:stat.size,ext};
 }
-module.exports={sources,sourceLink,resolvePost,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};
+module.exports={cookiesSummary,sources,sourceLink,resolvePost,cookiesPath,baseArgs,eligible,choices,details,search,inspect,download,downloadArgs};

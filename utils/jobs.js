@@ -19,8 +19,10 @@ class JobQueue {
 const queue=new JobQueue(cfg.jobs);
 const lookupQueue=new JobQueue(2);
 function failure(stderr) {
+  if(/cookies.*(?:expired|invalid)|failed to load cookies|does not look like a Netscape/i.test(stderr))
+    return new UserError('The YouTube cookies file is expired or invalid. Replace it privately on the host.','COOKIES_EXPIRED');
   if(/confirm.*not a bot|sign in to confirm|\[youtube[^\]]*\].*(login_required|cookies.*needed)/i.test(stderr))
-    return new UserError('YouTube requires verification for this host. Add your own Netscape cookies file at data/cookies.txt on the host, then retry. Use .checkmedia for the host diagnosis.','YOUTUBE_AUTH');
+    return new UserError('YouTube requires host verification. Use .checkmedia, then import fresh signed-in YouTube cookies privately with node scripts/import-youtube-cookies.js FILE. Some hosts also require a YouTube PO token.','YOUTUBE_AUTH');
   if(/unsupported url/i.test(stderr))return new UserError('This link has no supported video extractor. Try the original public video or Reel link.','UNSUPPORTED_LINK');
   if(/\[(?:vm\.)?tiktok[^\]]*\].*unexpected response from webpage/i.test(stderr))
     return new UserError('TikTok did not return playable media for this link. Try an original public video that plays while signed out.','TIKTOK_RESPONSE');

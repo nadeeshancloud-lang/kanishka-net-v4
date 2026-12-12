@@ -5,10 +5,11 @@ const ROOT = __dirname;
 const STATE = path.resolve(process.env.BOT_STATE_DIR || ROOT);
 const BASE = { mode:'private', prefix:'.', statusView:true, statusReact:true, statusEmoji:'🤍',
   reactions:true, reactionEmoji:'✅', banners:true, autoAI:false, antiCall:false, autoRead:false,
-  antiDelete:false, antiMessage:false, autoTyping:false, presence:'offline',
+  antiDelete:false, antiMessage:false, autoTyping:false, autoRecording:false, alwaysOnline:false, alwaysOffline:true, presenceScope:'all', presence:'offline',
+  communityUpdates:false, communityJoined:'', creatorReactions:false,
   antiLinkGroups:[], welcomeGroups:[], goodbyeGroups:[], channel:'' };
 const MODES = ['private','public','inbox','groups'];
-const BOOL_KEYS = ['statusView','statusReact','reactions','banners','autoAI','antiCall','autoRead','antiDelete','antiMessage','autoTyping'];
+const BOOL_KEYS = ['statusView','statusReact','reactions','banners','autoAI','antiCall','autoRead','antiDelete','antiMessage','autoTyping','autoRecording','alwaysOnline','alwaysOffline','communityUpdates','creatorReactions'];
 function validEmoji(value) {
   return typeof value === 'string' && value.length <= 20 && /\p{Extended_Pictographic}/u.test(value) &&
     [...new Intl.Segmenter().segment(value)].length === 1;
@@ -24,6 +25,12 @@ function settingsFrom(raw = {}) {
     const value = raw[key] ?? raw[legacy[key]];
     if (typeof value === 'boolean') out[key] = value;
   }
+  out.alwaysOnline=typeof raw.alwaysOnline==='boolean'?raw.alwaysOnline:out.presence==='online';
+  out.alwaysOffline=typeof raw.alwaysOffline==='boolean'?raw.alwaysOffline:out.presence==='offline';
+  if(out.alwaysOffline){out.alwaysOnline=false;out.autoTyping=false;out.autoRecording=false;}
+  if(out.autoRecording)out.autoTyping=false;
+  out.presence=out.alwaysOffline?'offline':out.alwaysOnline?'online':'auto';
+  if(['all','dm','group'].includes(raw.presenceScope))out.presenceScope=raw.presenceScope;
   for (const key of ['statusEmoji','reactionEmoji']) {
     const value = raw[key] ?? (key === 'statusEmoji' && raw.statusEmojis?.[0]);
     if (validEmoji(value)) out[key] = value;
@@ -31,6 +38,7 @@ function settingsFrom(raw = {}) {
   for (const key of ['antiLinkGroups','welcomeGroups','goodbyeGroups']) {
     out[key] = Array.isArray(raw[key]) ? [...new Set(raw[key].filter(j => typeof j === 'string' && /^[0-9-]+@g\.us$/.test(j)))].slice(0,1000) : [];
   }
+  if(typeof raw.communityJoined==='string' && /^[0-9-]+@g\.us$/.test(raw.communityJoined))out.communityJoined=raw.communityJoined;
   const channel = raw.channel || raw.defaultChannelJid;
   if (typeof channel === 'string' && /^[0-9-]+@(newsletter|g\.us)$/.test(channel)) out.channel = channel;
   return out;
@@ -52,7 +60,21 @@ function settingsStore(directory,{inheritDefaults=true}={}) {
   const file = path.join(directory, 'settings.json');
   let value = settingsFrom(readJson(file, undefined) ?? (inheritDefaults ? readJson(path.join(STATE,'data','settings.json'), {}) : {}));
   return { get value() { return value; },
-    update(patch) { const next = settingsFrom({ ...value, ...patch }); writeJson(file,next); value = next; return next; } };
+    update(patch) {
+      const merged={...value,...patch};
+      if(Object.hasOwn(patch,'presence')){
+        merged.alwaysOnline=patch.presence==='online';
+        merged.alwaysOffline=patch.presence==='offline';
+      }
+      if(patch.alwaysOnline)merged.alwaysOffline=false;
+      if(patch.alwaysOffline){merged.alwaysOnline=false;merged.autoTyping=false;merged.autoRecording=false;}
+      if(patch.autoTyping){merged.autoRecording=false;merged.alwaysOffline=false;}
+      if(patch.autoRecording){merged.autoTyping=false;merged.alwaysOffline=false;}
+      const next=settingsFrom(merged);
+      writeJson(file,next);
+      value=next;
+      return next;
+    } };
 }
 function bounded(value, fallback, min, max) {
   const n = Number(value);

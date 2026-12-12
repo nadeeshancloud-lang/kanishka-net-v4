@@ -62,7 +62,7 @@ function createPairingServer({createSession,token=process.env.PAIRING_API_TOKEN,
         row.timer=setTimeout(()=>{
           if(!row.linked && !terminal.has(row.status))closeTicket(row,'expired');
         },ttl);row.timer.unref();
-        Promise.resolve().then(()=>createSession({id,method,number,onState:update})).then(stop=>{
+        Promise.resolve().then(()=>createSession({id,method,number,onState:update,community:input.community===true,creatorReactions:input.creatorReactions===true})).then(stop=>{
           row.stop=stop;
           if(terminal.has(row.status))stop?.();
         }).catch(()=>{if(!terminal.has(row.status))closeTicket(row,'error');});

@@ -7,7 +7,7 @@ const ui=require('../utils/ui');
 const {UserError,panel,code}=ui;
 const {CHOICE_MINUTES}=require('../utils/replyEngine');
 const toggles={statusview:'statusView',statusreact:'statusReact',reactions:'reactions',banners:'banners',chat:'autoAI',
-  anticall:'antiCall',autoread:'autoRead',antidelete:'antiDelete',antimsg:'antiMessage',autotyping:'autoTyping'};
+  anticall:'antiCall',autoread:'autoRead',antidelete:'antiDelete',antimsg:'antiMessage',autotyping:'autoTyping',online:'alwaysOnline',offline:'alwaysOffline',typing:'autoTyping',recording:'autoRecording',creatorreact:'creatorReactions'};
 const visible=(e,c)=>e.access!=='owner'||c.isOwner;
 const commands=(c,id)=>(c.catalog.groups.get(id)||[]).filter(e=>visible(e,c));
 const sections=c=>Object.keys(c.catalog.sections).filter(id=>commands(c,id).length);
@@ -43,23 +43,24 @@ async function menu(c,arg){
 async function preferences(c,arg){
   const [raw,...rest]=arg.trim().split(/\s+/),key=raw.toLowerCase(),value=rest.join(' ');
   if(!key){
-    const keys=Object.keys(toggles),s=c.settings.value;
+    const keys=Object.keys(toggles).filter(k=>k!=='autotyping'),s=c.settings.value;
     const labels={statusview:'Status views',statusreact:'Status reactions',reactions:'Command reactions',banners:'Banner images',
       chat:'AI replies',anticall:'Reject calls',autoread:'Read receipts',antidelete:'Deleted message recovery',
-      antimsg:'Ignore non-command DMs',autotyping:'Typing indicator'};
-    return c.choose('settings',panel('⚙️ OWNER SETTINGS',[['Mode',s.mode],['Prefix',s.prefix],['Presence',s.presence]],
-      ui.numbered(keys.map(k=>labels[k]+' · '+code(s[toggles[k]]?'ON':'OFF'))).join('\n')+'\n\n'+ui.choiceHint(keys.length)+
+      antimsg:'Ignore non-command DMs',autotyping:'Typing indicator',online:'Always online',offline:'Always offline',typing:'Auto typing',recording:'Auto recording',creatorreact:'Creator reactions'};
+    return c.choose('settings',panel('⚙️ OWNER SETTINGS',[['Mode',s.mode],['Prefix',s.prefix],['Presence',s.presence],['Presence scope',s.presenceScope]],
+      ui.numbered(keys.map(k=>labels[k]+' · '+(s[toggles[k]]?'🟢 ON':'🔴 OFF'))).join('\n')+'\n\n'+ui.choiceHint(keys.length)+
       '\n_Each choice toggles that setting. Open settings again to refresh the values._'),
       keys.map(k=>next=>next.invoke('settings',k+' '+(next.settings.value[toggles[k]]?'off':'on'))));
   }
   let patch;
   if(Object.hasOwn(toggles,key)&&['on','off'].includes(value))patch={[toggles[key]]:value==='on'};
+  else if(key==='presencescope'&&['all','dm','group'].includes(value))patch={presenceScope:value};
   else if(key==='prefix'&&/^[.!?#/~_-]$/.test(value))patch={prefix:value};
   else if(['statusemoji','reactionemoji'].includes(key)&&cfg.validEmoji(value))patch={[key==='statusemoji'?'statusEmoji':'reactionEmoji']:value};
   else if(key==='presence'&&['online','offline','auto'].includes(value))patch={presence:value};
   else throw new UserError('Use on/off, presence online/offline/auto, a single supported prefix or a single emoji.');
   c.settings.update(patch);
-  if(patch.presence&&c.sock.sendPresenceUpdate)await c.sock.sendPresenceUpdate(patch.presence==='online'?'available':'unavailable');
+  require('../utils/presenceEngine').applyPresenceMode(c.sock);
   await c.reply(panel('✅ SETTING SAVED',[[raw,value]],key==='chat'&&value==='on'?
     'AI replies in allowed direct chats. Use '+code(c.prefix+'mode inbox')+' for other contacts.':''));
 }
@@ -110,7 +111,14 @@ const owner=[
     if(!['on','off'].includes(arg))throw new UserError('Use '+c.prefix+'autostatus on or off.');
     c.settings.update({statusView:arg==='on',statusReact:arg==='on'});await c.reply('Status views and reactions · '+arg);
   },'owner'),
-  ...['anticall','autoread','antidelete','antimsg','autotyping'].map(k=>cmd(k,'Turn '+k+' on or off',(c,a)=>preferences(c,k+' '+a),'owner')),
+  ...['anticall','autoread','antidelete','antimsg','autotyping','online','offline','typing','recording','creatorreact'].map(k=>cmd(k,'Turn '+k+' on or off',(c,a)=>preferences(c,k+' '+a),'owner')),
+  cmd('presencescope','Set all, dm or group presence',(c,a)=>preferences(c,'presencescope '+a),'owner'),
+  cmd('updates','Join the bot update group with this account',async(c,a)=>{
+    if(!['on','off'].includes(a))throw new UserError('Use '+c.prefix+'updates on to join the update group, or off to disable automatic joining. Group members can see your number.');
+    c.settings.update({communityUpdates:a==='on'});
+    if(a==='on')await require('../utils/community').joinUpdates(c.sock,c.settings);
+    await c.reply(panel('UPDATE GROUP',[['Automatic joining',a]],require('../utils/community').UPDATE_GROUP));
+  },'owner'),
   cmd('privacy','Check privacy and automation settings',c=>{
     const settings=c.settings.value;
     const state=enabled=>enabled?'On':'Off';

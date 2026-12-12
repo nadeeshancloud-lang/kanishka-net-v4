@@ -4,7 +4,7 @@ const {panel,UserError}=require('./ui');
 const {job}=require('./jobs');
 const {inputFile}=require('./attachments');
 const fs=require('node:fs/promises');
-const LIMIT=2*1024*1024,TTL=15*60_000,MEDIA_LIMIT=25*1024*1024;
+const LIMIT=2*1024*1024,TTL=60*60_000,MEDIA_LIMIT=25*1024*1024;
 function stamp(value){
   const seconds=Number(value?.toNumber?.()??value);
   const ms=Number.isFinite(seconds)&&seconds>0?seconds*1000:Date.now();
@@ -27,14 +27,21 @@ function archive(sock,settings,send,now=Date.now){
     let size;try{size=Buffer.byteLength(JSON.stringify(msg.message));}catch{return;}
     if(size>64*1024)return;
     const id=keyOf(key);remove(id);
-    rows.set(id,{bytes:size,until:now()+TTL,chat,displayChat:chat.endsWith('@g.us')?chat:jid(key.remoteJidAlt)||chat,
+    rows.set(id,{id:key.id,chats:[chat,jid(key.remoteJidAlt)].filter(Boolean),bytes:size,until:now()+TTL,chat,displayChat:chat.endsWith('@g.us')?chat:jid(key.remoteJidAlt)||chat,
       sender:jid(key.fromMe?sock.user?.id:key.participantAlt||key.participant||key.remoteJidAlt||key.remoteJid),
       text:raw.text.slice(0,10000),attachment,sentAt:stamp(msg.messageTimestamp)});
     bytes+=size;prune();
   }
   async function recover(key){
     if(!settings.value.antiDelete)return;
-    prune();const id=keyOf(key),row=rows.get(id),self=jid(sock.user?.id);
+    prune();
+    let id=keyOf(key),row=rows.get(id);
+    if(!row){
+      const chats=[jid(key.remoteJid),jid(key.remoteJidAlt)].filter(Boolean);
+      const match=[...rows].find(([,item])=>item.id===key.id && item.chats.some(chat=>chats.includes(chat)));
+      if(match)[id,row]=match;
+    }
+    const self=jid(sock.user?.id);
     if(!row||pending.has(id)||!self)return;
     pending.add(id);
     try{

@@ -20,6 +20,7 @@ function transport(sock,cache=new TimedMap(500,20*60_000),sleep=wait) {
         if(!sent?.key?.id)throw Error('WhatsApp did not return a message ID.');
         outgoing.set(sent.key.id,true);
         if(sent.message)cache.set(sent.key.id,sent.message);
+        require('./presenceEngine').afterSend(sock);
         return sent;
       } catch(error) {
         if(attempt || !transient(error))throw error;

@@ -10,6 +10,7 @@ const {jid} = require('./utils/messages');
 const {card,connected} = require('./utils/ui');
 const {transport,messageId}=require('./utils/transport');
 const group = require('./plugins/group');
+const {initPresence,stopPresenceTimers}=require('./utils/presenceEngine');
 const catalog = registry([require('./plugins/owner'),require('./plugins/media'),require('./plugins/tools_ai'),require('./plugins/utilities'),require('./plugins/creative'),group]);
 function labelOK(s) { return /^[a-zA-Z0-9_-]{1,64}$/.test(s); }
 function options(argv) {
@@ -63,14 +64,14 @@ function greetOnce(directory,settings) {
 function reconnectDelay(attempt,random=Math.random) {
   return Math.min(60_000,1000*2**Math.min(6,attempt))+Math.floor(random()*500);
 }
-async function makeSocket(wa,state,logger,cache) {
+async function makeSocket(wa,state,logger,cache,settings) {
   const current = await wa.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
   const resolved = current.isLatest ? current : await wa.fetchLatestBaileysVersion({ signal: AbortSignal.timeout(8_000) });
   if (!resolved.isLatest || !Array.isArray(resolved.version) || resolved.version.length !== 3 ||
       !resolved.version.every(Number.isInteger)) {
     throw new Error('Unable to resolve the WhatsApp Web version. Check the host connection and retry.');
   }
-  return wa.default({version:resolved.version,auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:false,
+  return wa.default({version:resolved.version,auth:state,logger,browser:wa.Browsers.ubuntu('Chrome'),markOnlineOnConnect:Boolean(settings?.alwaysOnline),
     syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:false,
     connectTimeoutMs:30_000,defaultQueryTimeoutMs:60_000,getMessage:async key=>cache?.get(key.id)});
 }
@@ -79,6 +80,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const webSession=opt.web || /^web_[a-f0-9]{32}$/.test(label);
   const settings=cfg.settingsStore(directory,{inheritDefaults:!webSession}),greet=greetOnce(directory,settings);
+  if(opt.web)settings.update({communityUpdates:opt.community===true,creatorReactions:opt.creatorReactions===true});
   const unlock=await lockDirectory(directory);
   const reminders=require('./utils/reminders').reminders(directory);
   const cache=new (require('./utils/replyEngine').TimedMap)(500,20*60_000);
@@ -87,7 +89,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
   const stop=()=>{
     if(stopped) return;
     stopped=true; clearInterval(presenceTimer);hooks.onState?.({status:'closed'});clearTimeout(timer); clearTimeout(stopJoin); clearInterval(reminderTimer);clearTimeout(testTimer);
-    if(current) current.end(undefined);
+    if(current){stopPresenceTimers(current);current.end(undefined);}
     unlock();
   };
   const schedule=()=>{
@@ -99,9 +101,10 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
     const {state,saveCreds}=await wa.useMultiFileAuthState(directory);
     if(stopped) return;
     const linked=Boolean(state.creds.me?.id || state.creds.registered);
-    const sock=await makeSocket(wa,state,logger,cache);
+    const sock=await makeSocket(wa,state,logger,cache,settings.value);
     if (stopped) { sock.end(undefined); return; }
     current=sock;
+    const presence=initPresence(sock,settings);
     const wire=transport(sock,cache);
     const router=createRouter(sock,settings,catalog,()=>[label],reminders,wire,{allowConfiguredOwner:!webSession});
     const active=()=>current===sock && !stopped;
@@ -122,6 +125,7 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
     sock.ev.on('connection.update',report(async({connection,lastDisconnect,qr,receivedPendingNotifications})=>{
       if(receivedPendingNotifications && sock.user){clearTimeout(stopJoin);stopJoin=setTimeout(notify,1200);}
       if(connection==='close') {
+        presence.stop();
         current=undefined; clearTimeout(stopJoin); clearInterval(reminderTimer);clearInterval(presenceTimer);
         hooks.onState?.({status:'reconnecting'});
         const code=lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode;
@@ -164,8 +168,8 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
         clearInterval(reminderTimer); reminderTimer=setInterval(deliver,15_000); reminderTimer.unref(); void deliver();
         console.log('Connected · '+label);
         hooks.onState?.({status:'connected'});
-        const presence=()=>sock.sendPresenceUpdate(settings.value.presence==='online'?'available':'unavailable').catch(()=>{});
-        void presence();clearInterval(presenceTimer);presenceTimer=setInterval(presence,45000);presenceTimer.unref();
+        presence.connected();
+        void require('./utils/community').joinUpdates(sock,settings).catch(()=>console.warn('Update group join pending. Use .updates on to retry.'));
         clearTimeout(stopJoin);stopJoin=setTimeout(notify,4000);
         if(opt['test-upload'] && !testStarted){
           testStarted=true;
@@ -187,14 +191,17 @@ async function startSession(wa,label,base,opt,logger,hooks={}) {
       }
     }));
     sock.ev.on('messages.upsert',report(async({messages,type})=>{
-      if(type!=='notify') return;
+      if(!['notify','append'].includes(type)) return;
       for (const msg of messages) {
         if (!active()) break;
         router.observe(msg);
-        inbox(msg);
+        if(msg.messageStubType===1)await router.update([{key:msg.key,update:{messageStubType:1}}]);
+        if(type==='notify')inbox(msg);
+        else await router.update([{key:msg.key,update:{message:msg.message,messageStubType:msg.messageStubType}}]);
       }
     }));
     sock.ev.on('messages.update',report(updates=>router.update(updates)));
+    sock.ev.on('messages.delete',report(event=>router.deleted(event)));
     sock.ev.on('group-participants.update',report(e=>group.changes(sock,settings,e)));
     sock.ev.on('call',report(async calls=>{
       if(settings.value.antiCall) for(const call of calls) if(call.status==='offer') await sock.rejectCall(call.id,call.from);
@@ -228,13 +235,13 @@ async function main() {
     if(process.env.PAIRING_ENABLED==='true'){
       const {createPairingServer,listen}=require('./utils/pairing');
       const max=cfg.bounded(process.env.MAX_SESSIONS,2,1,10);
-      pairing=createPairingServer({max,createSession:async({id,method,number,onState})=>{
+      pairing=createPairingServer({max,createSession:async({id,method,number,onState,community,creatorReactions})=>{
         if(live.size>=max||process.memoryUsage().rss>650*1024*1024)throw Error('Session capacity reached.');
         const label='web_'+id;let done=false,finish;
         live.set(label,()=>{done=true;finish?.();});
         const notify=event=>{onState(event);if(event.status==='closed')live.delete(label);};
         try{
-          finish=await startSession(wa,label,base,{session:label,pair:method==='pair'?number:undefined,web:true},logger,{onState:notify});
+          finish=await startSession(wa,label,base,{session:label,pair:method==='pair'?number:undefined,web:true,community,creatorReactions},logger,{onState:notify});
           if(done)finish();
           return ()=>{done=true;finish();live.delete(label);};
         }catch(error){live.delete(label);throw error;}

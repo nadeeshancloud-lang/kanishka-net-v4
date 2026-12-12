@@ -41,6 +41,7 @@ async function preview(c,url,kind) {
   const data=await inspectForPreview(c,url);
   const {info,cover}=data;
   const formats=data.formats.filter(x=>!kind || x.kind===kind);
+  if(info.verification)throw new UserError(info.verification,'YOUTUBE_AUTH');
   if(!formats.length)throw new UserError('No available format fits the '+size(cfg.maxBytes)+' upload limit.');
   const options=formats.flatMap(format=>format.kind==='video'?
     [{...format,delivery:'video'},{...format,delivery:'document',label:format.label+' document'}]:[format]);
@@ -108,7 +109,7 @@ async function checkMedia(c) {
     try{const v=await run(exe,[flag],{timeout:10_000,output:10000});return [name,v.split('\n')[0].slice(0,85)];}
     catch{return [name,'Missing or unavailable'];}
   }));
-  values.push(['Bot',cfg.release],['Cookies',media.cookiesPath()?'Present on host':'Not configured'],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
+  values.push(['Bot',cfg.release],['Cookies',media.cookiesSummary(media.cookiesPath())],['PO token',process.env.YOUTUBE_PO_TOKEN?'Configured':'Not configured'],
     ['Upload limit',size(cfg.maxBytes)],['Active media jobs',String(require('../utils/jobs').queue.active)]);
   await c.card('settings',ui.panel('MEDIA DIAGNOSTICS',values,'Use '+c.prefix+'testmedia all to check uploads independently of YouTube.'));
 }

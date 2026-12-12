@@ -31,7 +31,8 @@ form.addEventListener('submit',async event=>{
   try{
     const response=await fetch('/connect',{method:'POST',headers:{'Content-Type':'application/json'},
       signal:AbortSignal.timeout(15000),body:JSON.stringify({method:method.value,
-        number:method.value==='pair'?phone.value:undefined,consent:document.querySelector('#consent').checked})});
+        number:method.value==='pair'?phone.value:undefined,community:document.querySelector('#community').checked,
+        creatorReactions:document.querySelector('#creatorReactions').checked,consent:document.querySelector('#consent').checked})});
     const created=await response.json();
     if(!response.ok)throw Error(created.error||'Could not start linking.');
     ticket=created;

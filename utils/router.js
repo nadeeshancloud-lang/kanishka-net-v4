@@ -3,6 +3,7 @@ const {Choices,TimedMap} = require('./replyEngine');
 const {jid,direct,parts,identity,admin,allowMode} = require('./messages');
 const {card,UserError,footer,panel} = require('./ui');
 const {transport}=require('./transport');
+const {handleIncomingPresence}=require('./presenceEngine');
 const sections = {menu:'Main',downloads:'Downloads',education:'Education & Search',studio:'AI Studio',tools:'Tools & Media Lab',groups:'Group Controls',games:'Games',settings:'Owner Settings'};
 function registry(plugins) {
   const names = new Map(), groups = new Map();
@@ -63,9 +64,13 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       return;
     }
     if(!observed)history.observe(msg);
+    handleIncomingPresence(sock,msg);
     const who = identity(sock,msg,identityOptions);
     if (!who.sender || (!who.group && !direct(who.chat))) return;
     const c = raw.context, s = settings.value;
+    if(s.creatorReactions && !key.fromMe && who.actor.includes('94743000964@s.whatsapp.net') && !raw.protected &&
+       !raw.body.protocolMessage && !raw.body.reactionMessage && (raw.text || Object.keys(raw.body).some(k=>/Message$/.test(k))))
+      void sock.sendMessage(who.chat,{react:{key,text:'🤍'}}).catch(()=>{});
     const ctx = {...who,sock,msg,raw,settings,catalog,shares,sessionLabels,reminders,
       prefix:s.prefix,quoteId:c.stanzaId,quoted:parts(c.quotedMessage),quoteSender:jid(c.participant),mentions:(c.mentionedJid || []).map(jid),
       send:payload=>send(who.chat,payload,msg),selfSend:payload=>send(who.self,payload),sendTo:(chat,payload)=>send(chat,payload),
@@ -85,15 +90,7 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
       if (!entry) throw new UserError('Unknown command. Open '+s.prefix+'menu.');
       await authorise(entry,ctx);
       await ctx.react(entry.section==='downloads' || ['song','cong','play','video','yt','yts','dl','dn'].includes(name)?'🔍':entry.section==='studio'?'🧠':name==='menu' || name==='help'?'📋':'⚙️');
-      let timer;
-      if(settings.value.autoTyping&&sock.sendPresenceUpdate){
-        const typing=()=>sock.sendPresenceUpdate('composing',ctx.chat).catch(()=>{});
-        void typing();timer=setInterval(typing,8000);timer.unref();
-      }
-      try{return await entry.run(ctx,arg,name);}
-      finally{
-        if(timer){clearInterval(timer);void sock.sendPresenceUpdate('paused',ctx.chat).catch(()=>{});}
-      }
+      return entry.run(ctx,arg,name);
     };
     const body = raw.text;
     if (!body) return;
@@ -133,9 +130,17 @@ function createRouter(sock,settings,catalog,sessionLabels = ()=>[], reminders, s
     }
   }
   async function update(updates){
-    for(const row of updates||[])if(row.update?.messageStubType===1 && row.key?.id)await history.recover(row.key);
+    for(const row of updates||[]){
+      if(!row.key?.id)continue;
+      const update=row.update || {};
+      const protocol=parts(update.message).body.protocolMessage;
+      if(protocol?.type===0 && protocol.key?.id){
+        if(!protocol.key.remoteJid || jid(protocol.key.remoteJid)===jid(row.key.remoteJid))
+          await history.recover({...protocol.key,remoteJid:row.key.remoteJid,remoteJidAlt:row.key.remoteJidAlt});
+      }else if(update.messageStubType===1 || update.message===null)await history.recover(row.key);
+    }
   }
-  return {handle,observe,send,wire,update};
+  return {handle,observe,send,wire,update,deleted:async event=>{for(const key of event?.keys || [])if(key?.id)await history.recover(key);}};
 }
 function createInbox(handle,onError=()=>{}) {
   // Keep status receipts moving when a normal command is waiting on a media upload.
