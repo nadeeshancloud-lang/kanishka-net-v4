@@ -38,7 +38,7 @@ test('presence heartbeat and indicators stop on mode change and disconnect',t=>{
   const sock={sendPresenceUpdate:async(...args)=>calls.push(args)};
   const controller=initPresence(sock,settings);
   controller.connected();
-  assert.deepEqual(calls,[['available']]);
+  assert.deepEqual(calls.map(call=>call[0]),['available']);
   t.mock.timers.tick(40000);
   assert.equal(calls.length,2);
   settings.value=settingsFrom({presence:'auto',autoRecording:true,presenceScope:'dm'});

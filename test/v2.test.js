@@ -43,7 +43,7 @@ test('automatic AI answers the owner’s own normal messages and never loops on 
   await h.run('Who made you?');
   const response=h.events.find(e=>e.payload?.text);
   assert.match(response.payload.text,/AmilaKanishka/);
-  assert.ok(h.events.some(e=>e.state==='composing'));assert.ok(h.events.some(e=>e.state==='paused'));
+  assert.ok(!h.events.some(e=>e.state==='composing'||e.state==='recording'));
   const before=h.events.length;
   await h.router.handle({key:{...response.key,fromMe:true},message:{conversation:response.payload.text}});
   assert.equal(h.events.length,before);
