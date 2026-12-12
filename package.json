@@ -1,6 +1,6 @@
 {
   "name": "kanishka-net-v4",
-  "version": "5.2.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Kanishka NET WhatsApp assistant",
   "main": "index.js",

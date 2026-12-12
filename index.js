@@ -211,7 +211,7 @@ async function main() {
   const live=new Map();let pairing;
   const shutdown=()=>{pairing?.close();for(const fn of live.values())fn();for(const fn of stop)fn();};
   process.once('SIGTERM',shutdown); process.once('SIGINT',shutdown);
-  console.log('Kanishka NET · '+catalog.names.size+' command names');
+  console.log('Kanishka NET v2 · '+catalog.names.size+' command names');
   try{
     const initial=labels(base,opt);
     for(const label of initial){
