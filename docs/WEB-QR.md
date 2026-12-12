@@ -116,3 +116,33 @@ npm run smoke:media
 In WhatsApp run .menu, reply 02, then reply 03 to that same original card. Check .wiki Sri Lanka, .wether Colombo, .ping, .ai Who made you? and .testmedia all. Test social downloads with public videos you own or may save. Providers can deny a host IP, require sign-in or remove a video; the bot reports the error instead of claiming a successful upload.
 
 No code can promise 1–10 ms network ping, uninterrupted 365-day hosting, or universal success across external platforms.
+
+## Update group and creator reactions
+
+The example QR page has separate optional checkboxes for joining the Kanishka update group and reacting to creator messages. Forward the account owner's choices in the creation request.
+
+~~~json
+{"method":"qr","consent":true,"community":true,"creatorReactions":true}
+~~~
+
+When community is true, the connected account attempts to join the configured update group. Membership follows the group's approval rules. Members can see the account number. The owner can also use .updates on to request joining. Use .creatorreact on or off to manage creator reactions.
+
+## Live presence controls
+
+Use .online on, .offline on, .typing on, .recording on and .presencescope all, dm or group. Each command also accepts off where relevant. Settings apply to the linked account and are saved in its session settings.json. Always offline disables typing and recording. Enabling typing or recording exits always offline. The .settings menu shows the current state.
+
+## YouTube cookies and diagnosis
+
+Keep the signed-in Netscape export on the host's private storage. Install it with:
+
+~~~sh
+node scripts/import-youtube-cookies.js /private/path/kanishka-youtube-cookies.txt
+~~~
+
+The importer validates YouTube authentication rows and expiry, then atomically updates data/cookies.txt beneath BOT_STATE_DIR. Restarting is unnecessary for cookie changes. The next request reads the updated file. .checkmedia reports cookie status and available tools. Each YouTube job uses a private temporary cookie copy and retries once as a public request after an authentication or format failure. The normal media job cleanup removes that copy.
+
+YouTube may require fresh account verification or a matching client PO token on a particular cloud IP. A valid expiry date alone does not establish that YouTube accepts an exported session. See the official yt-dlp [YouTube guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors) and [JavaScript runtime guide](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
+
+## Deleted ordinary messages
+
+Enable .antidelete on before receiving the message. The cache holds up to 300 ordinary messages for one hour, within a 2 MiB metadata limit. Delete recovery sends sender, chat, sent time and deletion time to that linked account's Message yourself inbox. Regular media recovery has a 25 MiB per-file limit. View Once and disappearing messages are excluded. A process restart clears this memory cache.

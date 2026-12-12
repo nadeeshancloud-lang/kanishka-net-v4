@@ -57,7 +57,7 @@ function cookiesPath(family='youtube') {
 }
 function baseArgs(url,auth={}) {
   const args=['--ignore-config','--no-cache-dir','--no-playlist','--no-warnings','--socket-timeout','20','--retries','2',
-    '--fragment-retries','2','--age-limit','13','--js-runtimes','node','--use-extractors',engines];
+    '--fragment-retries','2','--age-limit','13','--js-runtimes','node:'+process.execPath,'--use-extractors',engines];
   const youtube=!url || new URL(url).hostname==='www.youtube.com';
   const host=url?new URL(url).hostname:'www.youtube.com';
   const family=Object.keys(sources).find(key=>sources[key].some(domain=>host===domain||host.endsWith('.'+domain)))||'youtube';

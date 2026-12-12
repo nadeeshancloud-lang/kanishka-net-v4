@@ -62,7 +62,7 @@ async function preferences(c,arg){
   c.settings.update(cfg.settingsPatch(c.settings.value,patch));
   require('../utils/presenceEngine').applyPresenceMode(c.sock);
   await c.reply(panel('✅ SETTING SAVED',[[raw,value]],key==='chat'&&value==='on'?
-    'AI replies in allowed direct chats. Use '+code(c.prefix+'mode inbox')+' for other contacts.':''));
+    'AI replies in allowed direct chats. Use '+code(c.prefix+'mode inbox')+' for other contacts.':key==='antidelete'&&value==='on'?'New ordinary messages received while enabled can be recovered to this linked account’s Message yourself inbox.':''));
 }
 async function ping(c){
   const start=performance.now();
